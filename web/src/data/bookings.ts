@@ -105,6 +105,11 @@ export const watchDetails = (
     onError,
   );
 
+export const readBookingsOn = async (date: string): Promise<Booking[]> => {
+  const snap = await getDocs(query(collection(db, "bookings"), where("date", "==", date)));
+  return parseDocs(bookingSchema, snap.docs);
+};
+
 export const readDetails = async (id: string): Promise<BookingDetails | null> => {
   const data = parseDoc(detailsSchema, await getDoc(detailsRef(id)));
   return data ? { ...data, id } : null;

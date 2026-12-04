@@ -2,7 +2,7 @@ import { FirebaseError } from "firebase/app";
 import { useSignedIn } from "../auth/session";
 import { createBooking, type NewBooking, SlotTakenError } from "../data/bookings";
 import { slotLabel } from "../domain/time";
-import { notifyConfirmed } from "../lib/notify";
+import { notifyConfirmed, syncCalendar } from "../lib/notify";
 
 export type SubmitResult =
   | { readonly ok: true; readonly id: string }
@@ -34,6 +34,7 @@ export const useSubmitBooking = () => {
         nb,
         nb.purpose.trim(),
       );
+      syncCalendar(nb.date);
       return { ok: true, id };
     } catch (e) {
       if (e instanceof SlotTakenError) {

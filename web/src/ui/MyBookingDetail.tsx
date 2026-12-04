@@ -14,7 +14,7 @@ import {
 } from "../domain/time";
 import { firebaseMessage } from "../hooks/useSubmitBooking";
 import { dataOr, useWatch } from "../hooks/useWatch";
-import { notifyCancelled } from "../lib/notify";
+import { notifyCancelled, syncCalendar } from "../lib/notify";
 import { Icon } from "./Icon";
 import { Dialog, useToast } from "./overlays";
 import { Summary } from "./parts";
@@ -57,6 +57,7 @@ export const MyBookingDetail = ({ booking, clock }: Props) => {
           by: "본인",
         },
       );
+      syncCalendar(booking.date);
       toast(`${durationLabel(picked.size)}을 취소했어요`);
       setPicked(new Set());
     } catch (e) {

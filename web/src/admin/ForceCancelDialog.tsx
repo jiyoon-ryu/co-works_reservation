@@ -5,7 +5,7 @@ import { forceCancel } from "../data/bookings";
 import type { Booking, BookingDetails } from "../data/schemas";
 import { dateLabel, rangeLabel } from "../domain/time";
 import { firebaseMessage } from "../hooks/useSubmitBooking";
-import { notifyCancelled } from "../lib/notify";
+import { notifyCancelled, syncCalendar } from "../lib/notify";
 import { Dialog, useToast } from "../ui/overlays";
 
 type Props = {
@@ -25,6 +25,7 @@ export const ForceCancelDialog = ({ booking, details, onClose }: Props) => {
     setBusy(true);
     try {
       await forceCancel({ booking, details, reason: reason.trim(), by: me.email });
+      syncCalendar(booking.date);
       if (details) {
         notifyCancelled(
           { to: details.email, name: details.name, studentId: details.studentId },
