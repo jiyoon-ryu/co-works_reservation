@@ -1,0 +1,73 @@
+export const SLOTS_PER_DAY = 48;
+export const MAX_SLOTS = 12;
+export const DOW = ["일", "월", "화", "수", "목", "금", "토"] as const;
+
+const SEOUL = "Asia/Seoul";
+const dateFmt = new Intl.DateTimeFormat("sv-SE", { timeZone: SEOUL });
+const timeFmt = new Intl.DateTimeFormat("en-GB", {
+  timeZone: SEOUL,
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+export const toDate = (key: string): Date => {
+  const [y = 1970, m = 1, d = 1] = key.split("-").map(Number);
+  return new Date(y, m - 1, d);
+};
+export const toKey = (dt: Date): string =>
+  `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+export const addDays = (key: string, n: number): string => {
+  const d = toDate(key);
+  d.setDate(d.getDate() + n);
+  return toKey(d);
+};
+export const addMonths = (key: string, n: number): string => {
+  const d = toDate(key);
+  return toKey(new Date(d.getFullYear(), d.getMonth() + n, 1));
+};
+export const monthStart = (key: string): string => `${key.slice(0, 8)}01`;
+export const weekStart = (key: string): string => addDays(key, -toDate(key).getDay());
+export const weekday = (key: string): number => toDate(key).getDay();
+
+/** 예약 기준 시각(한국)으로 본 오늘 날짜와, 지금 예약할 수 있는 첫 칸. 진행 중인 칸은 지난 칸으로 본다. */
+export type Clock = { readonly today: string; readonly firstOpenSlot: number };
+export const seoulClock = (now: Date): Clock => {
+  const [h = 0, m = 0] = timeFmt.format(now).split(":").map(Number);
+  return { today: dateFmt.format(now), firstOpenSlot: Math.floor((h * 60 + m) / 30) + 1 };
+};
+export const isPastSlot = (clock: Clock, date: string, slot: number): boolean =>
+  date < clock.today || (date === clock.today && slot < clock.firstOpenSlot);
+
+export const slotLabel = (x: number): string =>
+  `${String(Math.floor(x / 2)).padStart(2, "0")}:${x % 2 ? "30" : "00"}`;
+export const rangeLabel = (s: number, e: number): string => `${slotLabel(s)}–${slotLabel(e)}`;
+export const durationLabel = (slots: number): string => {
+  const h = Math.floor(slots / 2);
+  const half = slots % 2 === 1;
+  if (h === 0) return "30분";
+  return half ? `${h}시간 30분` : `${h}시간`;
+};
+export const dateLabel = (key: string): string => {
+  const d = toDate(key);
+  return `${d.getMonth() + 1}월 ${d.getDate()}일 (${DOW[d.getDay()]})`;
+};
+
+/** 연속된 칸 번호를 "14:00–15:00, 16:00–16:30"처럼 묶는다. */
+export const groupedRanges = (slots: Iterable<number>): string => {
+  const runs: [number, number][] = [];
+  for (const x of [...slots].sort((a, b) => a - b)) {
+    const last = runs.at(-1);
+    if (last && last[1] === x) last[1] = x + 1;
+    else runs.push([x, x + 1]);
+  }
+  return runs.map(([s, e]) => rangeLabel(s, e)).join(", ");
+};
+
+const graphemes = new Intl.Segmenter("ko", { granularity: "grapheme" });
+export const maskName = (name: string): string => {
+  const chars = Array.from(graphemes.segment(name), (g) => g.segment);
+  if (chars.length <= 1) return name;
+  if (chars.length === 2) return `${chars[0]}*`;
+  return `${chars[0]}${"*".repeat(chars.length - 2)}${chars.at(-1)}`;
+};
