@@ -1,0 +1,70 @@
+import { useParams } from "react-router";
+import { useSignedIn } from "../auth/session";
+import { byTime, isPastBooking } from "../domain/day";
+import { useMyBookings } from "../hooks/useBookings";
+import { useClock } from "../hooks/env";
+import { MyBookingDetail } from "../ui/MyBookingDetail";
+import { BookingRow } from "../ui/parts";
+
+export const DesktopMy = () => {
+  const { me } = useSignedIn();
+  const clock = useClock();
+  const { id } = useParams();
+  const mine = useMyBookings(me.uid).toSorted(byTime);
+  const upcoming = mine.filter((b) => !isPastBooking(clock, b));
+  const past = mine.filter((b) => isPastBooking(clock, b)).reverse();
+  const selected = mine.find((b) => b.id === (id ?? upcoming[0]?.id));
+
+  return (
+    <main className="d-page">
+      <div className="d-page-head">
+        <h1>내 예약</h1>
+      </div>
+      <div className="d-split">
+        <div className="stack" style={{ gap: 24 }}>
+          <section>
+            <div className="section-title">다가오는 예약 {upcoming.length}건</div>
+            {upcoming.length ? (
+              <div className="list">
+                {upcoming.map((b) => (
+                  <BookingRow
+                    key={b.id}
+                    b={b}
+                    to={`/my/${b.id}`}
+                    clock={clock}
+                    current={b.id === selected?.id}
+                  />
+                ))}
+              </div>
+            ) : (
+              <p className="hint">다가오는 예약이 없어요.</p>
+            )}
+          </section>
+          {past.length > 0 && (
+            <section>
+              <div className="section-title">지난 예약</div>
+              <div className="list">
+                {past.map((b) => (
+                  <BookingRow
+                    key={b.id}
+                    b={b}
+                    to={`/my/${b.id}`}
+                    clock={clock}
+                    current={b.id === selected?.id}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+        <div className="card">
+          {selected ? (
+            <MyBookingDetail key={selected.id} booking={selected} clock={clock} />
+          ) : (
+            <p className="hint">왼쪽에서 예약을 고르세요.</p>
+          )}
+        </div>
+      </div>
+    </main>
+  );
+};

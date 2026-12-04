@@ -4,6 +4,8 @@ import { dateLabel, rangeLabel, slotLabel } from "../domain/time";
 
 const env = import.meta.env;
 
+export const emailEnabled = Boolean(env.VITE_EMAIL_WEBAPP_URL && env.VITE_EMAIL_SECRET);
+
 const post = (url: string, secret: string, payload: Record<string, unknown>): Promise<unknown> =>
   ky.post(url, {
     body: JSON.stringify({ secret, ...payload }),
