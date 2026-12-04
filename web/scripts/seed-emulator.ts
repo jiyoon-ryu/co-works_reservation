@@ -26,7 +26,7 @@ const samples = [
 const batch = db.batch();
 batch.set(db.doc("meta/roles"), { superEmail: SUPER });
 batch.set(db.doc(`admins/${SUPER}`), {
-  name: "슈퍼 관리자",
+  name: "김민수",
   grantedBy: "seed",
   grantedAt: FieldValue.serverTimestamp(),
 });
