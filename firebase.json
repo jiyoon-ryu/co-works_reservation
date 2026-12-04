@@ -9,16 +9,8 @@
     "singleProjectMode": true
   },
   "hosting": {
-    "public": ".",
-    "ignore": [
-      "firebase.json",
-      "**/.*",
-      "**/node_modules/**",
-      "functions/**",
-      "server/**",
-      "google-apps-script/**",
-      "prototype/**",
-      "README.md"
-    ]
+    "public": "web/dist",
+    "ignore": ["**/.*", "**/node_modules/**"],
+    "rewrites": [{ "source": "**", "destination": "/index.html" }]
   }
 }
