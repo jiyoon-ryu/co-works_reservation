@@ -1,12 +1,16 @@
+import { FirebaseError } from "firebase/app";
 import {
+  deleteUser,
+  getAdditionalUserInfo,
   GoogleAuthProvider,
   onAuthStateChanged,
   signInWithCredential,
   signInWithPopup,
   signOut,
   type User,
+  type UserCredential,
 } from "firebase/auth";
-import { createContext, type ReactNode, use, useEffect, useState } from "react";
+import { createContext, type ReactNode, use, useEffect, useRef, useState } from "react";
 import { watchIsAdmin, watchSuperEmail } from "../data/admins";
 import { auth, usingEmulators } from "../lib/firebase";
 
@@ -56,11 +60,13 @@ export const SessionProvider = ({ children }: { readonly children: ReactNode }) 
   const [rejectedEmail, setRejectedEmail] = useState<string | null>(null);
   const [adminCheckedFor, setAdminCheckedFor] = useState<string | null>(null);
   const [superEmail, setSuperEmail] = useState<string | null>(null);
+  const signingIn = useRef(false);
 
   useEffect(
     () =>
       onAuthStateChanged(auth, (u) => {
         if (u && !isSchoolAccount(u)) {
+          if (signingIn.current) return;
           setRejectedEmail(u.email);
           void signOut(auth);
           return;
@@ -97,19 +103,55 @@ export const SessionProvider = ({ children }: { readonly children: ReactNode }) 
             superEmail: isAdmin ? superEmail : null,
           };
 
+  /**
+   * 학교 밖 도메인의 계정이 이번 로그인으로 막 생겼다면 Auth에 기록이 남지 않게 지운다.
+   * 이미 있던 계정(예: 기존 admin.html의 이메일/비밀번호 관리자)과 학교 도메인 계정은 지우지 않는다.
+   * 로그아웃은 runSignIn의 finally가 맡는다.
+   */
+  const deleteNewOutsider = async (cred: UserCredential): Promise<void> => {
+    if (isSchoolAccount(cred.user)) return;
+    setRejectedEmail(cred.user.email);
+    const triedEmail = cred.user.email;
+    const outsideDomain = triedEmail !== null && !SCHOOL.test(triedEmail);
+    if (!outsideDomain || !getAdditionalUserInfo(cred)?.isNewUser) return;
+    try {
+      await deleteUser(cred.user);
+    } catch (e) {
+      if (!(e instanceof FirebaseError)) throw e;
+      console.warn("[auth] 학교 밖 계정을 지우지 못해 로그아웃만 해요", e.code);
+    }
+  };
+
+  // 로그인하는 동안에는 위 구독이 학교 밖 계정을 건드리지 않는다. 끝난 뒤 남아 있는 학교 밖 세션은
+  // (삭제 실패, 취소, 로그인 중 다른 탭의 로그인 포함) finally에서 모두 로그아웃한다.
+  const runSignIn = async (attempt: () => Promise<UserCredential>): Promise<void> => {
+    if (signingIn.current) return;
+    setRejectedEmail(null);
+    signingIn.current = true;
+    try {
+      await deleteNewOutsider(await attempt());
+    } finally {
+      signingIn.current = false;
+      const left = auth.currentUser;
+      if (left && !isSchoolAccount(left)) {
+        setRejectedEmail(left.email);
+        await signOut(auth);
+      }
+    }
+  };
+
   const api: SessionApi = {
     session,
-    signIn: async () => {
-      setRejectedEmail(null);
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ hd: "korea.ac.kr", prompt: "select_account" });
-      await signInWithPopup(auth, provider);
-    },
+    signIn: () =>
+      runSignIn(() => {
+        const provider = new GoogleAuthProvider();
+        provider.setCustomParameters({ hd: "korea.ac.kr", prompt: "select_account" });
+        return signInWithPopup(auth, provider);
+      }),
     signInForDev: async (devEmail, name) => {
       if (!usingEmulators) return;
-      setRejectedEmail(null);
       const token = JSON.stringify({ sub: devEmail, email: devEmail, email_verified: true, name });
-      await signInWithCredential(auth, GoogleAuthProvider.credential(token));
+      await runSignIn(() => signInWithCredential(auth, GoogleAuthProvider.credential(token)));
     },
     signOut: () => signOut(auth),
   };
