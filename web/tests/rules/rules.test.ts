@@ -1,0 +1,243 @@
+import {
+  assertFails,
+  assertSucceeds,
+  initializeTestEnvironment,
+  type RulesTestEnvironment,
+} from "@firebase/rules-unit-testing";
+import { afterAll, beforeAll, beforeEach, describe, test } from "bun:test";
+import firebase from "firebase/compat/app";
+// oxlint-disable-next-line import/no-unassigned-import -- compat Firestore를 firebase 앱에 등록하는 부수 효과 import이다
+import "firebase/compat/firestore";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+type Db = firebase.firestore.Firestore;
+
+const SUPER = "boss@korea.ac.kr";
+const ADMIN = "helper@korea.ac.kr";
+const now = () => firebase.firestore.FieldValue.serverTimestamp();
+
+let env: RulesTestEnvironment;
+
+beforeAll(async () => {
+  firebase.firestore.setLogLevel("silent");
+  env = await initializeTestEnvironment({
+    projectId: "demo-coworks",
+    firestore: {
+      rules: readFileSync(resolve(import.meta.dir, "../../../firestore.rules"), "utf8"),
+      host: "127.0.0.1",
+      port: 8080,
+    },
+  });
+});
+afterAll(async () => {
+  await env.cleanup();
+});
+beforeEach(async () => {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.doc("meta/roles").set({ superEmail: SUPER });
+    await db.doc(`admins/${SUPER}`).set({ name: "슈퍼", grantedBy: "-", grantedAt: new Date() });
+    await db.doc(`admins/${ADMIN}`).set({ name: "관리", grantedBy: SUPER, grantedAt: new Date() });
+  });
+});
+
+const ku = (uid: string, email = `${uid}@korea.ac.kr`): Db =>
+  env.authenticatedContext(uid, { email, email_verified: true }).firestore();
+
+const kstDate = (offsetDays: number): string =>
+  new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(
+    new Date(Date.now() + offsetDays * 86_400_000),
+  );
+
+const TOMORROW = kstDate(1);
+const YESTERDAY = kstDate(-1);
+const slotKey = (date: string, s: number): string => `${date}_${String(s).padStart(2, "0")}`;
+
+type Range = { readonly date: string; readonly start: number; readonly end: number };
+const tomorrow = (start: number, end: number): Range => ({ date: TOMORROW, start, end });
+
+const bookingDoc = (r: Range, uid: string) => ({
+  ...r,
+  uid,
+  maskedName: "김*수",
+  purpose: "스터디",
+  createdAt: now(),
+});
+const detailsDoc = (uid: string) => ({
+  uid,
+  name: "김민수",
+  email: `${uid}@korea.ac.kr`,
+  studentId: "2022130123",
+});
+
+const book = (db: Db, uid: string, id: string, r: Range, skip: readonly number[] = []) => {
+  const batch = db.batch();
+  batch.set(db.doc(`bookings/${id}`), bookingDoc(r, uid));
+  for (let s = r.start; s < r.end; s++) {
+    if (!skip.includes(s)) {
+      batch.set(db.doc(`slots/${slotKey(r.date, s)}`), {
+        bookingId: id,
+        uid,
+        date: r.date,
+        slot: s,
+      });
+    }
+  }
+  batch.set(db.doc(`bookingDetails/${id}`), detailsDoc(uid));
+  return batch.commit();
+};
+
+describe("예약 만들기", () => {
+  test("학교 계정이 아니면 예약 목록을 읽을 수 없다", async () => {
+    const outsider = env.authenticatedContext("x", { email: "x@gmail.com", email_verified: true });
+    await assertFails(outsider.firestore().doc("bookings/any").get());
+  });
+
+  test("범위의 모든 칸을 함께 만들면 예약된다", async () => {
+    await assertSucceeds(book(ku("minsu"), "minsu", "b1", tomorrow(20, 24)));
+  });
+
+  test("이미 잡힌 칸과 겹치면 예약되지 않는다", async () => {
+    await book(ku("minsu"), "minsu", "b1", tomorrow(20, 24));
+    await assertFails(book(ku("jiho"), "jiho", "b2", tomorrow(23, 26)));
+  });
+
+  test("칸 하나라도 빠지면 예약되지 않는다", async () => {
+    await assertFails(book(ku("minsu"), "minsu", "b1", tomorrow(20, 24), [22]));
+  });
+
+  test("6시간을 넘으면 예약되지 않는다", async () => {
+    await assertFails(book(ku("minsu"), "minsu", "b1", tomorrow(10, 23)));
+  });
+
+  test("지난 날짜는 예약되지 않는다", async () => {
+    await assertFails(book(ku("minsu"), "minsu", "b1", { date: YESTERDAY, start: 20, end: 22 }));
+  });
+});
+
+describe("취소", () => {
+  beforeEach(async () => {
+    await book(ku("minsu"), "minsu", "b1", tomorrow(20, 28));
+  });
+
+  test("다른 사람은 내 예약을 취소할 수 없다", async () => {
+    const db = ku("jiho");
+    const batch = db.batch();
+    batch.delete(db.doc("bookings/b1"));
+    for (let s = 20; s < 28; s++) batch.delete(db.doc(`slots/${slotKey(TOMORROW, s)}`));
+    await assertFails(batch.commit());
+  });
+
+  test("가운데를 취소하면 앞은 줄고 뒤는 새 예약으로 나뉜다", async () => {
+    const db = ku("minsu");
+    const batch = db.batch();
+    batch.update(db.doc("bookings/b1"), { start: 20, end: 22 });
+    batch.set(db.doc("bookings/b2"), bookingDoc(tomorrow(24, 28), "minsu"));
+    for (const s of [22, 23]) batch.delete(db.doc(`slots/${slotKey(TOMORROW, s)}`));
+    for (const s of [24, 25, 26, 27]) {
+      batch.update(db.doc(`slots/${slotKey(TOMORROW, s)}`), { bookingId: "b2" });
+    }
+    batch.set(db.doc("bookingDetails/b2"), detailsDoc("minsu"));
+    await assertSucceeds(batch.commit());
+  });
+
+  test("예약을 줄이면서 빠진 칸을 남겨 두면 거부된다", async () => {
+    await assertFails(ku("minsu").doc("bookings/b1").update({ start: 20, end: 24 }));
+  });
+
+  test("관리자는 남의 예약을 강제 취소하고 기록을 남길 수 있다", async () => {
+    const db = ku("helper", ADMIN);
+    const batch = db.batch();
+    batch.delete(db.doc("bookings/b1"));
+    batch.delete(db.doc("bookingDetails/b1"));
+    for (let s = 20; s < 28; s++) batch.delete(db.doc(`slots/${slotKey(TOMORROW, s)}`));
+    batch.set(db.doc("cancelLogs/l1"), {
+      ...tomorrow(20, 28),
+      name: "김민수",
+      email: "minsu@korea.ac.kr",
+      by: ADMIN,
+      reason: "학생회 행사",
+      at: now(),
+    });
+    await assertSucceeds(batch.commit());
+  });
+
+  test("지난 예약은 본인도 취소할 수 없다", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await ctx
+        .firestore()
+        .doc("bookings/old")
+        .set({ date: YESTERDAY, start: 20, end: 22, uid: "minsu" });
+    });
+    await assertFails(ku("minsu").doc("bookings/old").delete());
+  });
+});
+
+describe("예약자 정보", () => {
+  beforeEach(async () => {
+    await book(ku("minsu"), "minsu", "b1", tomorrow(20, 22));
+  });
+
+  test("본인은 자기 학번·이메일을 읽을 수 있다", async () => {
+    await assertSucceeds(ku("minsu").doc("bookingDetails/b1").get());
+  });
+
+  test("다른 학생은 남의 학번·이메일을 읽을 수 없다", async () => {
+    await assertFails(ku("jiho").doc("bookingDetails/b1").get());
+  });
+
+  test("관리자는 예약자 정보를 읽을 수 있다", async () => {
+    await assertSucceeds(ku("helper", ADMIN).doc("bookingDetails/b1").get());
+  });
+});
+
+describe("권한", () => {
+  const superDb = (): Db => ku("boss", SUPER);
+  const grant = (db: Db, grantedBy: string, email: string) =>
+    db.doc(`admins/${email}`).set({ name: "새 관리자", grantedBy, grantedAt: now() });
+  const handTo = (db: Db, email: string) =>
+    db.doc("meta/roles").update({ superEmail: email, updatedAt: now() });
+
+  test("일반 학생은 자기 관리자 여부만 확인할 수 있다", async () => {
+    await assertSucceeds(ku("jiho").doc("admins/jiho@korea.ac.kr").get());
+    await assertFails(ku("jiho").doc(`admins/${ADMIN}`).get());
+  });
+
+  test("슈퍼 관리자는 학교 계정을 관리자로 추가할 수 있다", async () => {
+    await assertSucceeds(grant(superDb(), SUPER, "jiho@korea.ac.kr"));
+  });
+
+  test("일반 관리자는 관리자를 추가할 수 없다", async () => {
+    await assertFails(grant(ku("helper", ADMIN), ADMIN, "jiho@korea.ac.kr"));
+  });
+
+  test("학교 계정이 아니면 관리자로 추가할 수 없다", async () => {
+    await assertFails(grant(superDb(), SUPER, "jiho@gmail.com"));
+  });
+
+  test("슈퍼 관리자는 자기 자신을 해제할 수 없다", async () => {
+    await assertFails(superDb().doc(`admins/${SUPER}`).delete());
+  });
+
+  test("관리자가 아닌 사람에게는 슈퍼 관리자를 넘길 수 없다", async () => {
+    await assertFails(handTo(superDb(), "jiho@korea.ac.kr"));
+  });
+
+  test("기존 관리자에게 슈퍼 관리자를 넘길 수 있다", async () => {
+    await assertSucceeds(handTo(superDb(), ADMIN));
+  });
+
+  test("넘긴 뒤에는 이전 슈퍼 관리자가 권한을 바꿀 수 없다", async () => {
+    await handTo(superDb(), ADMIN);
+    await assertFails(superDb().doc(`admins/${ADMIN}`).delete());
+  });
+
+  test("취소 기록은 고칠 수 없다", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().doc("cancelLogs/l1").set({ reason: "x" });
+    });
+    await assertFails(ku("helper", ADMIN).doc("cancelLogs/l1").update({ reason: "y" }));
+  });
+});
