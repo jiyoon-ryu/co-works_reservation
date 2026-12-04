@@ -1,5 +1,5 @@
 import { FirebaseError } from "firebase/app";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useSignedIn } from "../auth/session";
 import { changeMyStudentId, readSavedStudentId } from "../data/bookings";
 import { firebaseMessage, STUDENT_ID } from "../hooks/useSubmitBooking";
@@ -17,9 +17,8 @@ export const StudentIdCard = () => {
   const [saved, setSaved] = useState<Saved>({ kind: "loading" });
   const [draft, setDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [attempt, setAttempt] = useState(0);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     readSavedStudentId(me.uid).then(
       (value) => setSaved({ kind: "ready", value }),
       (e: unknown) => {
@@ -27,7 +26,8 @@ export const StudentIdCard = () => {
         setSaved({ kind: "failed" });
       },
     );
-  }, [me.uid, attempt]);
+  }, [me.uid]);
+  useEffect(load, [load]);
 
   if (saved.kind === "loading") {
     return (
@@ -44,7 +44,7 @@ export const StudentIdCard = () => {
         message="학번을 불러오지 못했어요."
         retry={() => {
           setSaved({ kind: "loading" });
-          setAttempt((n) => n + 1);
+          load();
         }}
       />
     );
