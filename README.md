@@ -153,9 +153,106 @@ firebase deploy --only firestore:rules
 
 ---
 
+## 리뉴얼 앱 (`web/`)
+
+`refactor/vite-react` 브랜치에서 만드는 새 앱입니다. main에 합치기 전까지 지금 배포된 서비스(루트의 `index.html`, `admin.html`)는 그대로 돕니다. 합치기 전 main은 `backup/main-20261204` 브랜치에 남겨 두었습니다.
+
+- Vite + React 19 + TypeScript, Bun, oxlint/oxfmt
+- Google 로그인(`@korea.ac.kr`만), 30분 단위 예약(한 번에·하루 최대 6시간), 30분 단위 부분 취소
+- PC는 주간 그리드, 모바일은 iOS(Liquid Glass)·Android(Material 3 Expressive) 스타일의 일간 타임라인
+- 관리 페이지는 PC 전용: 예약 관리·통계·CSV, 강제 취소와 취소 기록, 권한 관리, 인수인계
+
+### 폴더
+
+```text
+web/
+├─ src/domain/    # 시간·선택 규칙·부분 취소 계획 (순수 함수, 단위 테스트)
+├─ src/data/      # Firestore 읽기·쓰기, Zod 스키마
+├─ src/auth/      # 로그인 세션과 역할
+├─ src/desktop/   # PC 화면
+├─ src/mobile/    # 모바일 화면
+├─ src/admin/     # 관리 페이지 (PC 전용)
+├─ src/lib/       # Firebase 초기화, 메일·캘린더 알림
+├─ tests/rules/   # 보안 규칙 테스트 (에뮬레이터)
+└─ scripts/       # 에뮬레이터 시드, 기존 예약 옮기기
+```
+
+### 로컬 실행
+
+[Bun](https://bun.sh)과 JDK 21 이상이 필요합니다(Firebase 에뮬레이터용, macOS는 `brew install openjdk@21`). 운영 Firestore는 건드리지 않고 에뮬레이터만 씁니다.
+
+```bash
+cd web
+bun install
+bun run emulators                         # 터미널 1: Auth·Firestore 에뮬레이터 (UI: http://127.0.0.1:4000)
+bun run seed                              # 터미널 2: minsu22@korea.ac.kr을 슈퍼 관리자로, 예시 예약 몇 건
+VITE_USE_EMULATORS=true bun run dev       # http://localhost:5173
+```
+
+에뮬레이터 모드에서는 로그인 화면에 **개발용 로그인**이 보여, 아무 `@korea.ac.kr` 이메일로 바로 들어갈 수 있습니다. 운영 빌드에는 나오지 않습니다.
+
+### 검사와 테스트
+
+```bash
+bun run check        # oxlint, oxfmt, 타입체크, 단위 테스트
+bun run test:rules   # 보안 규칙 테스트 (에뮬레이터를 띄웠다 끔)
+bun run build        # web/dist
+```
+
+PR을 열면 GitHub Actions가 위 세 가지를 돌리고 미리보기 채널에 배포합니다.
+
+### 환경 변수
+
+빌드할 때 읽습니다. CI에서는 GitHub 저장소 **Variables**(Settings → Secrets and variables → Actions → Variables)에 넣습니다. 브라우저로 나가는 값이라 비밀이 아니고, Apps Script 주소를 아무나 못 부르게 막는 정도입니다. 로컬에서는 `web/.env.local`에 넣고, 이 파일은 커밋하지 않습니다.
+
+| 변수 | 뜻 |
+|---|---|
+| `VITE_EMAIL_WEBAPP_URL`, `VITE_EMAIL_SECRET` | 예약·취소 메일 Apps Script 주소와 `SHARED_SECRET`. 비우면 메일을 보내지 않음 |
+| `VITE_CALENDAR_SYNC` | `true`일 때만 캘린더 동기화. 전환 전에는 비워 둠 |
+| `VITE_CALENDAR_WEBAPP_URL`, `VITE_CALENDAR_SECRET` | 캘린더 Apps Script 주소와 시크릿 |
+| `VITE_USE_EMULATORS` | 로컬 개발에서만 `true` |
+
+### 새 Firestore 컬렉션
+
+기존 컨렉션(`reservations`, `reservationSlots`, `cancellationLogs`)은 건드리지 않고 아래를 씁니다. 규칙은 `firestore.rules` 아래쪽에 덧붙여 있습니다.
+
+| 컨렉션 | 내용 | 읽기 |
+|---|---|---|
+| `bookings` | 날짜, 30분 칸 시작·끝(0~48), uid, 가린 이름, 목적 | 학교 계정 |
+| `slots/{날짜}_{칸}` | 칸마다 하나, 중복 예약 방지 | 학교 계정 |
+| `bookingDetails` | 실명·이메일·학번 | 본인·관리자 |
+| `users/{uid}` | 다음 예약에 채울 학번 | 본인 |
+| `admins/{이메일}` | 관리자 목록 | 관리자(본인 문서는 본인도) |
+| `meta/roles` | `superEmail` 한 명 | 관리자 |
+| `meta/handover` | 인수인계 체크 상태 | 관리자 |
+| `cancelLogs` | 강제 취소 기록, 고칠 수 없음 | 관리자 |
+
+규칙이 서버에서 막는 것: 학교 계정이 아닌 접근, 6시간을 넘는 예약, 지난 시간(한국 시각) 예약, 칸 문서 없이 만든 예약(=겨친 예약), 남의 예약 수정·취소, 지난 칸 취소, 슈퍼 관리자가 아닌 사람의 권한 변경.
+
+### 배포와 전환 절차
+
+호스팅은 `web/dist`를 서빙하도록 바뀌어 있어, 이 브랜치가 main에 합쳐지는 순간 새 앱이 운영에 나갑니다. 그 전에 아래를 순서대로 끝내세요.
+
+1. Firebase 콘솔 → Authentication에서 **Google** 로그인을 켜고, 승인된 도메인에 배포 주소가 있는지 확인합니다.
+2. GitHub 저장소 Variables에 메일 변수를 넣습니다(위 표).
+3. 보안 규칙을 배포합니다: `firebase deploy --only firestore:rules`. 기존 규칙을 그대로 포함하고 있어 지금 서비스에는 영향이 없습니다.
+4. Firestore 콘솔에서 첫 슈퍼 관리자를 직접 만듭니다. `meta/roles` 문서에 `superEmail: "이름@korea.ac.kr"`, `admins/이름@korea.ac.kr` 문서에 `name`, `grantedBy: "console"`, `grantedAt`(timestamp)을 넣습니다. 이후 관리자 추가는 앱의 권한 관리에서 합니다.
+5. PR 미리보기 주소에서 로그인·예약·취소·관리자 화면을 한 번씩 확인합니다.
+6. 기존 예약 접수를 멈춘 뒤(공지), 앞으로 남은 기존 예약을 옮깁니다. 서비스 계정 키를 `GOOGLE_APPLICATION_CREDENTIALS`로 지정하고 `cd web && bun scripts/migrate-legacy.ts`로 미리 본 뒤 `--apply`를 붙여 실행합니다. 새 예약과 겹치는 건은 건너뛰고 알려 주니 관리자가 조율합니다.
+7. PR을 main에 합칩니다. 캘린더를 다시 쓸 거라면 이때 `VITE_CALENDAR_SYNC=true`와 캘린더 변수를 넣고 다시 배포합니다.
+
+### 알려진 한계
+
+- **하루 6시간 합산**은 화면에서만 검사합니다. 한 번에 6시간 제한은 규칙이 막지만, 여러 예약의 합계는 규칙만으로 정확히 세기 어렵습니다.
+- **캘린더 동기화**는 다른 사람의 실명·이메일을 브라우저가 읽을 수 없어 가린 이름만 보냅니다. 기존 캘린더 Apps Script 소스가 저장소에 없어, 받는 쪽 형식은 전환 전에 확인이 필요합니다.
+- **옮긴 기존 예약**은 로그인 계정과 연결돼 있지 않아 본인의 '내 예약'에 나오지 않고, 취소는 관리자가 대신합니다.
+- 메일은 기존 Apps Script를 그대로 부르지만, 실제 발송은 아직 확인하지 않았습니다.
+
+---
+
 ## 관리자 권한과 인수인계
 
-> 아래의 슈퍼 관리자/관리자 구조는 리뉴얼 버전에 도입할 설계입니다. 화면은 `prototype/index.html` 데모의 **관리 → 권한 관리 / 인수인계**에서 볼 수 있습니다. 지금 배포된 `admin.html`은 아직 이메일 목록 방식이므로, 리뉴얼 전까지는 [현재 배포 버전의 관리자 변경](#현재-배포-버전의-관리자-변경) 절차를 따르세요.
+> 아래의 슈퍼 관리자/관리자 구조는 리뉴얼 앱(`web/`)에 구현돼 있습니다. 지금 배포된 `admin.html`은 아직 이메일 목록 방식이므로, 전환 전까지는 [현재 배포 버전의 관리자 변경](#현재-배포-버전의-관리자-변경) 절차를 따르세요.
 
 ### 권한 구조
 
@@ -186,7 +283,7 @@ firebase deploy --only firestore:rules
 5. Google Cloud 콘솔 IAM에서 `co-works-reservation-system` 프로젝트에 새 담당자를 소유자로 추가하고 이전 담당자를 뺍니다.
 6. GitHub 저장소 Admin 권한을 새 담당자에게 주고, 배포용 시크릿 `FIREBASE_SERVICE_ACCOUNT_CO_WORKS_RESERVATION_SYSTEM`이 그대로 있는지 확인합니다.
 7. 메일·캘린더를 보내는 Apps Script는 학생회 공식 구글 계정 소유입니다. 공식 계정 비밀번호와 2단계 인증 수단을 넘깁니다.
-8. (선택) `emailConfig.js`의 시크릿과 Apps Script의 `SHARED_SECRET`을 같은 값으로 함께 바꾸고 다시 배포합니다.
+8. (선택) GitHub 변수 `VITE_EMAIL_SECRET`(전환 전에는 `emailConfig.js`의 시크릿)과 Apps Script의 `SHARED_SECRET`을 같은 값으로 함께 바꾸고 다시 배포합니다.
 
 **알아 둘 것**
 
