@@ -11,6 +11,7 @@ type Props = {
   readonly onPick: (date: string) => void;
   readonly weekOf?: string;
   readonly big?: boolean;
+  readonly loading?: boolean;
 };
 
 export const HeatLegend = () => (
@@ -23,7 +24,16 @@ export const HeatLegend = () => (
   </div>
 );
 
-export const MonthCalendar = ({ month, today, bookings, onMonth, onPick, weekOf, big }: Props) => {
+export const MonthCalendar = ({
+  month,
+  today,
+  bookings,
+  onMonth,
+  onPick,
+  weekOf,
+  big,
+  loading = false,
+}: Props) => {
   const first = toDate(month);
   const y = first.getFullYear();
   const m = first.getMonth();
@@ -55,7 +65,7 @@ export const MonthCalendar = ({ month, today, bookings, onMonth, onPick, weekOf,
           </button>
         </div>
       </div>
-      <div className={big ? "cal big" : "cal"}>
+      <div className={big ? "cal big" : "cal"} aria-busy={loading}>
         {DOW.map((d, i) => (
           <div key={d} className={`dow ${i === 0 ? "sun" : i === 6 ? "sat" : ""}`}>
             {d}
@@ -70,13 +80,14 @@ export const MonthCalendar = ({ month, today, bookings, onMonth, onPick, weekOf,
           const holiday = holidayName(date);
           const cls = [
             "day",
-            `c${heatLevel(slots)}`,
+            loading ? "sk-fill" : `c${heatLevel(slots)}`,
             dayTone(date),
             date < today ? "past" : "",
             date === today ? "today" : "",
             ws && we && date >= ws && date <= we ? "in-week" : "",
           ].join(" ");
-          const label = `${dateLabel(date)}${holiday ? ` ${holiday}` : ""}${date === today ? ", 오늘" : ""}, 예약 ${slots ? durationLabel(slots) : "없음"}`;
+          const usage = loading ? "" : `, 예약 ${slots ? durationLabel(slots) : "없음"}`;
+          const label = `${dateLabel(date)}${holiday ? ` ${holiday}` : ""}${date === today ? ", 오늘" : ""}${usage}`;
           return (
             <button
               type="button"

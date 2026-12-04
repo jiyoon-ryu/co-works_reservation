@@ -12,9 +12,11 @@ import {
 import { addDays, addMonths, monthStart, toDate, weekStart } from "../domain/time";
 import { useMyBookings, useVisibleBookings } from "../hooks/useBookings";
 import { useClock } from "../hooks/env";
+import { dataOr } from "../hooks/useWatch";
 import { Icon } from "../ui/Icon";
 import { HeatLegend, MonthCalendar } from "../ui/MonthCalendar";
 import { useToast } from "../ui/overlays";
+import { LoadError } from "../ui/Skeleton";
 import { BookingForm } from "./BookingForm";
 import { BookingInfoPanel, type Done, DonePanel, IdlePanel } from "./SidePanel";
 import { useCellDrag } from "./useCellDrag";
@@ -42,7 +44,8 @@ export const DesktopHome = () => {
   const [sel, setSel] = useState<Selection | null>(null);
   const [block, setBlock] = useState<Block | null>(null);
   const [panel, setPanel] = useState<Panel>({ kind: "idle" });
-  const bookings = useVisibleBookings(month, focus);
+  const visible = useVisibleBookings(month, focus);
+  const bookings = dataOr(visible, []);
   const mine = useMyBookings(me.uid);
 
   const ws = weekStart(focus);
@@ -114,6 +117,7 @@ export const DesktopHome = () => {
             month={month}
             today={clock.today}
             bookings={bookings}
+            loading={visible.kind !== "ready"}
             weekOf={focus}
             onMonth={(d) => setMonth(addMonths(month, d))}
             onPick={(date) => {
@@ -172,6 +176,9 @@ export const DesktopHome = () => {
             선택
           </div>
         </div>
+        {visible.kind === "error" && (
+          <LoadError message="예약 현황을 불러오지 못했어요." retry={visible.retry} />
+        )}
         <WeekGrid
           days={days}
           bookings={bookings}
@@ -182,6 +189,7 @@ export const DesktopHome = () => {
           drag={drag}
           onCellKey={choose}
           onBooking={openInfo}
+          placeholder={visible.kind === "ready" ? undefined : visible.kind}
         />
       </section>
       <aside className="d-panel" aria-live="polite">

@@ -5,12 +5,14 @@ import { byTime, isPastBooking } from "../domain/day";
 import { dateLabel, durationLabel, rangeLabel } from "../domain/time";
 import { useClock } from "../hooks/env";
 import { useMyBookings } from "../hooks/useBookings";
+import { dataOr } from "../hooks/useWatch";
 import { emailEnabled } from "../lib/notify";
 import { Avatar } from "../ui/Avatar";
 import { Icon } from "../ui/Icon";
 import { MyBookingDetail } from "../ui/MyBookingDetail";
 import { StudentIdCard } from "../ui/StudentIdCard";
 import { BookingRow, Summary } from "../ui/parts";
+import { DetailSkeleton, LoadError, RowsSkeleton } from "../ui/Skeleton";
 import { MobileShell, RootTop, SubTop } from "./chrome";
 
 const doneState = z.object({
@@ -62,7 +64,8 @@ export const MobileMy = () => {
   const { me, role } = useSignedIn();
   const { signOut } = useSession();
   const clock = useClock();
-  const mine = useMyBookings(me.uid).toSorted(byTime);
+  const loaded = useMyBookings(me.uid);
+  const mine = dataOr(loaded, []).toSorted(byTime);
   const upcoming = mine.filter((b) => !isPastBooking(clock, b));
   const past = mine.filter((b) => isPastBooking(clock, b)).reverse();
   return (
@@ -70,8 +73,14 @@ export const MobileMy = () => {
       <RootTop title="내 예약" />
       <div className="m-body">
         <section>
-          <div className="section-title">다가오는 예약 {upcoming.length}건</div>
-          {upcoming.length ? (
+          <div className="section-title">
+            다가오는 예약 {loaded.kind === "ready" && `${upcoming.length}건`}
+          </div>
+          {loaded.kind === "loading" ? (
+            <RowsSkeleton rows={3} label="내 예약을 불러오는 중이에요" />
+          ) : loaded.kind === "error" ? (
+            <LoadError message="내 예약을 불러오지 못했어요." retry={loaded.retry} />
+          ) : upcoming.length ? (
             <div className="list">
               {upcoming.map((b) => (
                 <BookingRow key={b.id} b={b} to={`/my/${b.id}`} clock={clock} />
@@ -123,12 +132,17 @@ export const MobileMyDetail = () => {
   const { me } = useSignedIn();
   const clock = useClock();
   const { id } = useParams();
-  const booking = useMyBookings(me.uid).find((b) => b.id === id);
+  const loaded = useMyBookings(me.uid);
+  const booking = dataOr(loaded, []).find((b) => b.id === id);
   return (
     <MobileShell>
       <SubTop title="예약 상세" back="/my" backLabel="내 예약" />
       <div className="m-body">
-        {booking ? (
+        {loaded.kind === "loading" ? (
+          <DetailSkeleton />
+        ) : loaded.kind === "error" ? (
+          <LoadError message="예약 정보를 불러오지 못했어요." retry={loaded.retry} />
+        ) : booking ? (
           <MyBookingDetail key={booking.id} booking={booking} clock={clock} />
         ) : (
           <p className="hint">예약을 찾을 수 없어요. 이미 취소됐을 수 있어요.</p>

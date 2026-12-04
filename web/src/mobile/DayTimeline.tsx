@@ -11,11 +11,21 @@ type Props = {
   readonly sel: Selection | null;
   readonly onTap: (x: number) => void;
   readonly onBooking: (b: Booking) => void;
+  readonly placeholder?: "loading" | "error" | undefined;
 };
 
 const at = (row: number | string, col: number) => ({ gridRow: row, gridColumn: col });
 
-export const DayTimeline = ({ date, day, uid, clock, sel, onTap, onBooking }: Props) => {
+export const DayTimeline = ({
+  date,
+  day,
+  uid,
+  clock,
+  sel,
+  onTap,
+  onBooking,
+  placeholder,
+}: Props) => {
   const anchor = useRef<HTMLDivElement>(null);
   const anchorX = date === clock.today ? Math.max(0, clock.firstOpenSlot - 3) : 16;
   useEffect(() => {
@@ -35,7 +45,19 @@ export const DayTimeline = ({ date, day, uid, clock, sel, onTap, onBooking }: Pr
       </div>,
     );
   }
-  for (let x = 0; x < 48;) {
+  const skeletonEnd = placeholder ? 48 : 0;
+  const slotEnd = placeholder ? 0 : 48;
+  for (let x = 0; x < skeletonEnd; x += 2) {
+    cells.push(
+      <div
+        key={`sk${x}`}
+        className={placeholder === "loading" ? "sk-fill wg-sk" : "wg-sk off"}
+        style={at(`${x + 1} / span 2`, 2)}
+        aria-hidden="true"
+      />,
+    );
+  }
+  for (let x = 0; x < slotEnd;) {
     const b = bookingAt(day, x);
     if (b) {
       const mine = b.uid === uid;
@@ -99,5 +121,9 @@ export const DayTimeline = ({ date, day, uid, clock, sel, onTap, onBooking }: Pr
       <div key="now" className="now-line" style={at(clock.firstOpenSlot, 2)} aria-hidden="true" />,
     );
   }
-  return <div className="dlist">{cells}</div>;
+  return (
+    <div className="dlist" aria-busy={placeholder === "loading"}>
+      {cells}
+    </div>
+  );
 };

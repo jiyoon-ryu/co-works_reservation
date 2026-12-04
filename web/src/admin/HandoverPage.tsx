@@ -2,7 +2,9 @@ import { FirebaseError } from "firebase/app";
 import { useSignedIn } from "../auth/session";
 import { saveHandover } from "../data/admins";
 import { firebaseMessage } from "../hooks/useSubmitBooking";
+import { dataOr } from "../hooks/useWatch";
 import { useToast } from "../ui/overlays";
+import { Bone, LoadError } from "../ui/Skeleton";
 import { useAdminData } from "./AdminLayout";
 import { HANDOVER_STEPS, type HandoverStep } from "./handoverSteps";
 
@@ -10,7 +12,8 @@ export const HandoverPage = () => {
   const { me } = useSignedIn();
   const { handoverDone } = useAdminData();
   const toast = useToast();
-  const done = new Set(handoverDone);
+  const ready = handoverDone.kind === "ready";
+  const done = new Set(dataOr(handoverDone, []));
 
   const toggle = async (i: number) => {
     const next = new Set(done);
@@ -31,7 +34,12 @@ export const HandoverPage = () => {
     HANDOVER_STEPS.map((step, i) =>
       step.where !== where ? null : (
         <label key={step.title} className={`step ${done.has(i) ? "is-done" : ""}`}>
-          <input type="checkbox" checked={done.has(i)} onChange={() => void toggle(i)} />
+          <input
+            type="checkbox"
+            checked={done.has(i)}
+            disabled={!ready}
+            onChange={() => void toggle(i)}
+          />
           <div>
             <b>
               {i + 1}. {step.title}
@@ -53,13 +61,22 @@ export const HandoverPage = () => {
           </p>
         </div>
         <div className="tools">
-          <span className="hint">
-            {done.size}/{HANDOVER_STEPS.length} 완료
-          </span>
+          {ready ? (
+            <span className="hint">
+              {done.size}/{HANDOVER_STEPS.length} 완료
+            </span>
+          ) : (
+            <Bone w={56} h={12} />
+          )}
         </div>
       </div>
-      <div className="progress" aria-hidden="true">
-        <i style={{ width: `${Math.round((done.size / HANDOVER_STEPS.length) * 100)}%` }} />
+      {handoverDone.kind === "error" && (
+        <LoadError message="진행 상황을 불러오지 못했어요." retry={handoverDone.retry} />
+      )}
+      <div className={ready ? "progress" : "progress sk-fill"} aria-hidden="true">
+        {ready && (
+          <i style={{ width: `${Math.round((done.size / HANDOVER_STEPS.length) * 100)}%` }} />
+        )}
       </div>
       <section>
         <div className="section-title">앱 안에서</div>

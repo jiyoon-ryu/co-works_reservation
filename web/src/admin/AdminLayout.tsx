@@ -1,16 +1,18 @@
+import type { ReactNode } from "react";
 import { Link, NavLink, Outlet, useOutletContext } from "react-router";
 import { roleLabel, useSignedIn } from "../auth/session";
 import { watchAdmins, watchCancelLogs, watchHandover } from "../data/admins";
 import type { AdminEntry, CancelLog } from "../data/schemas";
-import { dataOr, useWatch } from "../hooks/useWatch";
+import { type Loadable, useWatch } from "../hooks/useWatch";
 import { Avatar } from "../ui/Avatar";
 import { Icon, type IconName } from "../ui/Icon";
+import { Bone } from "../ui/Skeleton";
 import { HANDOVER_STEPS } from "./handoverSteps";
 
 export type AdminData = {
-  readonly admins: readonly AdminEntry[];
-  readonly logs: readonly CancelLog[];
-  readonly handoverDone: readonly number[];
+  readonly admins: Loadable<readonly AdminEntry[]>;
+  readonly logs: Loadable<readonly CancelLog[]>;
+  readonly handoverDone: Loadable<readonly number[]>;
 };
 
 export const useAdminData = (): AdminData => useOutletContext<AdminData>();
@@ -22,15 +24,15 @@ const SECTIONS: readonly (readonly [string, string, IconName])[] = [
   ["handover", "인수인계", "list"],
 ];
 
+const countOf = <T,>(l: Loadable<readonly T[]>, show: (n: number) => string): ReactNode =>
+  l.kind === "ready" ? show(l.data.length) : l.kind === "loading" ? <Bone w={18} h={10} /> : "";
+
 export const AdminLayout = () => {
   const { me, role } = useSignedIn();
   const staff = role !== "user";
-  const admins = dataOr(useWatch(staff ? "admins" : "none", staff ? watchAdmins : null), []);
-  const logs = dataOr(useWatch(staff ? "logs" : "none", staff ? watchCancelLogs : null), []);
-  const handoverDone = dataOr(
-    useWatch(staff ? "handover" : "none", staff ? watchHandover : null),
-    [],
-  );
+  const admins = useWatch(staff ? "admins" : "none", staff ? watchAdmins : null);
+  const logs = useWatch(staff ? "logs" : "none", staff ? watchCancelLogs : null);
+  const handoverDone = useWatch(staff ? "handover" : "none", staff ? watchHandover : null);
 
   if (role === "user") {
     return (
@@ -46,10 +48,10 @@ export const AdminLayout = () => {
     );
   }
 
-  const count = (key: string): string => {
-    if (key === "logs") return String(logs.length);
-    if (key === "roles") return String(admins.length);
-    if (key === "handover") return `${handoverDone.length}/${HANDOVER_STEPS.length}`;
+  const count = (key: string): ReactNode => {
+    if (key === "logs") return countOf(logs, String);
+    if (key === "roles") return countOf(admins, String);
+    if (key === "handover") return countOf(handoverDone, (n) => `${n}/${HANDOVER_STEPS.length}`);
     return "";
   };
   const data: AdminData = { admins, logs, handoverDone };

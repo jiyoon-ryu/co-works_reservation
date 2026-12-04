@@ -3,15 +3,18 @@ import { useSignedIn } from "../auth/session";
 import { byTime, isPastBooking } from "../domain/day";
 import { useMyBookings } from "../hooks/useBookings";
 import { useClock } from "../hooks/env";
+import { dataOr } from "../hooks/useWatch";
 import { MyBookingDetail } from "../ui/MyBookingDetail";
 import { BookingRow } from "../ui/parts";
+import { DetailSkeleton, LoadError, RowsSkeleton } from "../ui/Skeleton";
 import { StudentIdCard } from "../ui/StudentIdCard";
 
 export const DesktopMy = () => {
   const { me } = useSignedIn();
   const clock = useClock();
   const { id } = useParams();
-  const mine = useMyBookings(me.uid).toSorted(byTime);
+  const loaded = useMyBookings(me.uid);
+  const mine = dataOr(loaded, []).toSorted(byTime);
   const upcoming = mine.filter((b) => !isPastBooking(clock, b));
   const past = mine.filter((b) => isPastBooking(clock, b)).reverse();
   const selected = mine.find((b) => b.id === (id ?? upcoming[0]?.id));
@@ -24,8 +27,14 @@ export const DesktopMy = () => {
       <div className="d-split">
         <div className="stack" style={{ gap: 24 }}>
           <section>
-            <div className="section-title">다가오는 예약 {upcoming.length}건</div>
-            {upcoming.length ? (
+            <div className="section-title">
+              다가오는 예약 {loaded.kind === "ready" && `${upcoming.length}건`}
+            </div>
+            {loaded.kind === "loading" ? (
+              <RowsSkeleton rows={3} label="내 예약을 불러오는 중이에요" />
+            ) : loaded.kind === "error" ? (
+              <LoadError message="내 예약을 불러오지 못했어요." retry={loaded.retry} />
+            ) : upcoming.length ? (
               <div className="list">
                 {upcoming.map((b) => (
                   <BookingRow
@@ -65,7 +74,9 @@ export const DesktopMy = () => {
           </section>
         </div>
         <div className="card">
-          {selected ? (
+          {loaded.kind === "loading" ? (
+            <DetailSkeleton />
+          ) : selected ? (
             <MyBookingDetail key={selected.id} booking={selected} clock={clock} />
           ) : (
             <p className="hint">왼쪽에서 예약을 고르세요.</p>

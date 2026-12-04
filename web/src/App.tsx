@@ -12,6 +12,7 @@ import { detectOs, useLayout } from "./hooks/env";
 import { MobileDay } from "./mobile/DayPage";
 import { MobileHome } from "./mobile/HomePage";
 import { MobileAdminNotice, MobileDone, MobileMy, MobileMyDetail } from "./mobile/pages";
+import { DesktopBoot, MobileBoot } from "./ui/BootSkeleton";
 import { LoginPage } from "./ui/LoginPage";
 
 const DesktopRoutes = () => (
@@ -49,7 +50,15 @@ export const App = () => {
   const mobileClass = `m os-${detectOs()}`;
   switch (session.kind) {
     case "loading":
-      return null;
+      return layout === "desktop" ? (
+        <div id="app">
+          <DesktopBoot />
+        </div>
+      ) : (
+        <div id="app" className={mobileClass}>
+          <MobileBoot />
+        </div>
+      );
     case "signedOut":
       return (
         <div id="app" className={layout === "mobile" ? mobileClass : undefined}>

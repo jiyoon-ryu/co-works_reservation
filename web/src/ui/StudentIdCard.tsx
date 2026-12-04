@@ -4,6 +4,7 @@ import { useSignedIn } from "../auth/session";
 import { changeMyStudentId, readSavedStudentId } from "../data/bookings";
 import { firebaseMessage, STUDENT_ID } from "../hooks/useSubmitBooking";
 import { useToast } from "./overlays";
+import { Bone, LoadError, LoadingNote } from "./Skeleton";
 
 type Saved =
   | { readonly kind: "loading" }
@@ -16,6 +17,7 @@ export const StudentIdCard = () => {
   const [saved, setSaved] = useState<Saved>({ kind: "loading" });
   const [draft, setDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     readSavedStudentId(me.uid).then(
@@ -25,11 +27,27 @@ export const StudentIdCard = () => {
         setSaved({ kind: "failed" });
       },
     );
-  }, [me.uid]);
+  }, [me.uid, attempt]);
 
-  if (saved.kind === "loading") return <p className="hint">학번을 불러오는 중이에요.</p>;
+  if (saved.kind === "loading") {
+    return (
+      <div className="sid-row" aria-busy="true">
+        <LoadingNote label="학번을 불러오는 중이에요" />
+        <Bone w={112} h={18} />
+        <Bone w={52} h={30} r={8} />
+      </div>
+    );
+  }
   if (saved.kind === "failed") {
-    return <p className="hint-danger">학번을 불러오지 못했어요. 새로고침해 주세요.</p>;
+    return (
+      <LoadError
+        message="학번을 불러오지 못했어요."
+        retry={() => {
+          setSaved({ kind: "loading" });
+          setAttempt((n) => n + 1);
+        }}
+      />
+    );
   }
 
   const save = async (value: string) => {

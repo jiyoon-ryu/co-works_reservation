@@ -5,9 +5,11 @@ import { byTime, isPastBooking } from "../domain/day";
 import { addMonths, monthStart } from "../domain/time";
 import { useClock } from "../hooks/env";
 import { useMyBookings, useVisibleBookings } from "../hooks/useBookings";
+import { dataOr } from "../hooks/useWatch";
 import { Avatar } from "../ui/Avatar";
 import { HeatLegend, MonthCalendar } from "../ui/MonthCalendar";
 import { BookingRow } from "../ui/parts";
+import { LoadError, RowsSkeleton } from "../ui/Skeleton";
 import { MobileShell, RootTop } from "./chrome";
 
 export const MobileHome = () => {
@@ -15,8 +17,9 @@ export const MobileHome = () => {
   const clock = useClock();
   const navigate = useNavigate();
   const [month, setMonth] = useState(monthStart(clock.today));
-  const bookings = useVisibleBookings(month, clock.today);
-  const upcoming = useMyBookings(me.uid)
+  const visible = useVisibleBookings(month, clock.today);
+  const mine = useMyBookings(me.uid);
+  const upcoming = dataOr(mine, [])
     .filter((b) => !isPastBooking(clock, b))
     .toSorted(byTime)
     .slice(0, 2);
@@ -37,7 +40,8 @@ export const MobileHome = () => {
             big
             month={month}
             today={clock.today}
-            bookings={bookings}
+            bookings={dataOr(visible, [])}
+            loading={visible.kind !== "ready"}
             onMonth={(d) => setMonth(addMonths(month, d))}
             onPick={(date) => void navigate(`/day/${date}`)}
           />
@@ -45,12 +49,19 @@ export const MobileHome = () => {
             <HeatLegend />
           </div>
         </section>
+        {visible.kind === "error" && (
+          <LoadError message="예약 현황을 불러오지 못했어요." retry={visible.retry} />
+        )}
         <Link className="btn btn-primary btn-lg btn-block" to={`/day/${clock.today}`}>
           오늘 시간 보기
         </Link>
         <section>
           <div className="section-title">다가오는 내 예약</div>
-          {upcoming.length ? (
+          {mine.kind === "loading" ? (
+            <RowsSkeleton rows={2} label="내 예약을 불러오는 중이에요" />
+          ) : mine.kind === "error" ? (
+            <LoadError message="내 예약을 불러오지 못했어요." retry={mine.retry} />
+          ) : upcoming.length ? (
             <div className="list">
               {upcoming.map((b) => (
                 <BookingRow key={b.id} b={b} to={`/my/${b.id}`} clock={clock} />

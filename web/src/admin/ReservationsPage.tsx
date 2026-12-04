@@ -15,6 +15,7 @@ import { useClock } from "../hooks/env";
 import { useBookingsBetween } from "../hooks/useBookings";
 import { dataOr, useWatch } from "../hooks/useWatch";
 import { Icon } from "../ui/Icon";
+import { Bone, LoadError, LoadingNote, TableError, TableRowsSkeleton } from "../ui/Skeleton";
 import { useAdminData } from "./AdminLayout";
 import { downloadCsv } from "./csv";
 import { ForceCancelDialog } from "./ForceCancelDialog";
@@ -29,18 +30,21 @@ const RANGES: readonly (readonly [Range, string])[] = [
 
 export const ReservationsPage = () => {
   const clock = useClock();
-  const { logs } = useAdminData();
+  const { logs: logsLoaded } = useAdminData();
+  const logs = dataOr(logsLoaded, []);
   const [range, setRange] = useState<Range>("week");
   const [query, setQuery] = useState("");
   const [cancelling, setCancelling] = useState<Booking | null>(null);
   const [editingId, setEditingId] = useState<BookingDetails | null>(null);
-  const all = useBookingsBetween("0000-01-01", "9999-12-31");
+  const allLoaded = useBookingsBetween("0000-01-01", "9999-12-31");
+  const all = dataOr(allLoaded, []);
+  const detailsLoaded = useWatch("details", watchAllDetails);
   const details = new Map(
-    dataOr(useWatch("details", watchAllDetails), []).map((d): [string, BookingDetails] => [
-      d.id,
-      d,
-    ]),
+    dataOr(detailsLoaded, []).map((d): [string, BookingDetails] => [d.id, d]),
   );
+  const ready = allLoaded.kind === "ready" && detailsLoaded.kind === "ready";
+  const failed = [allLoaded, detailsLoaded].find((l) => l.kind === "error");
+  const stat = (value: string) => (allLoaded.kind === "ready" ? value : <Bone w={64} h={26} />);
 
   const ws = weekStart(clock.today);
   const we = addDays(ws, 6);
@@ -105,7 +109,7 @@ export const ReservationsPage = () => {
             type="button"
             className="btn btn-secondary btn-sm"
             onClick={exportCsv}
-            disabled={rows.length === 0}
+            disabled={!ready || rows.length === 0}
           >
             CSV 내보내기
           </button>
@@ -114,29 +118,40 @@ export const ReservationsPage = () => {
       <div className="stats">
         <div className="stat">
           <span>오늘 예약</span>
-          <b>{all.filter((b) => b.date === clock.today).length}건</b>
+          <b>{stat(`${all.filter((b) => b.date === clock.today).length}건`)}</b>
           <small>{dateLabel(clock.today)}</small>
         </div>
         <div className="stat">
           <span>이번 주 이용 시간</span>
-          <b>{durationLabel(weekSlots)}</b>
-          <small>하루 24시간 기준 {Math.round((weekSlots / (7 * 48)) * 100)}%</small>
+          <b>{stat(durationLabel(weekSlots))}</b>
+          <small>
+            {allLoaded.kind === "ready"
+              ? `하루 24시간 기준 ${Math.round((weekSlots / (7 * 48)) * 100)}%`
+              : "하루 24시간 기준"}
+          </small>
         </div>
         <div className="stat">
           <span>이번 주 예약자</span>
-          <b>{new Set(week.map((b) => b.uid)).size}명</b>
-          <small>예약 {week.length}건</small>
+          <b>{stat(`${new Set(week.map((b) => b.uid)).size}명`)}</b>
+          <small>{allLoaded.kind === "ready" ? `예약 ${week.length}건` : "예약"}</small>
         </div>
         <div className="stat">
           <span>이번 주 강제 취소</span>
-          <b>{logs.filter((l) => l.date >= ws && l.date <= we).length}건</b>
+          <b>
+            {logsLoaded.kind === "ready" ? (
+              `${logs.filter((l) => l.date >= ws && l.date <= we).length}건`
+            ) : (
+              <Bone w={48} h={26} />
+            )}
+          </b>
           <small>
             <Link to="/admin/logs">취소 기록 보기</Link>
           </small>
         </div>
       </div>
+      {!ready && !failed && <LoadingNote label="예약 목록을 불러오는 중이에요" />}
       <div className="table-wrap">
-        <table>
+        <table aria-busy={!ready && !failed}>
           <thead>
             <tr>
               <th>날짜</th>
@@ -151,52 +166,61 @@ export const ReservationsPage = () => {
             </tr>
           </thead>
           <tbody>
-            {rows.map((b) => {
-              const d = details.get(b.id);
-              return (
-                <tr key={b.id}>
-                  <td>{dateLabel(b.date)}</td>
-                  <td>{rangeLabel(b.start, b.end)}</td>
-                  <td>{d?.name ?? b.maskedName}</td>
-                  <td>
-                    {d ? (
-                      <div className="sid-row">
-                        {d.studentId}
+            {failed?.kind === "error" && (
+              <TableError cols={7}>
+                <LoadError message="예약 목록을 불러오지 못했어요." retry={failed.retry} />
+              </TableError>
+            )}
+            {!ready && !failed && (
+              <TableRowsSkeleton rows={6} cols={[96, 92, 56, 84, 150, "70%", 64]} />
+            )}
+            {ready &&
+              rows.map((b) => {
+                const d = details.get(b.id);
+                return (
+                  <tr key={b.id}>
+                    <td>{dateLabel(b.date)}</td>
+                    <td>{rangeLabel(b.start, b.end)}</td>
+                    <td>{d?.name ?? b.maskedName}</td>
+                    <td>
+                      {d ? (
+                        <div className="sid-row">
+                          {d.studentId}
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            aria-label={`${d.name} 학번 수정`}
+                            onClick={() => setEditingId(d)}
+                          >
+                            수정
+                          </button>
+                        </div>
+                      ) : (
+                        "-"
+                      )}
+                    </td>
+                    <td>{d?.email ?? "-"}</td>
+                    <td className="wrap">{b.purpose}</td>
+                    <td style={{ textAlign: "right" }}>
+                      {isPastBooking(clock, b) ? (
+                        <span className="hint">지난 예약</span>
+                      ) : (
                         <button
                           type="button"
-                          className="btn btn-ghost btn-sm"
-                          aria-label={`${d.name} 학번 수정`}
-                          onClick={() => setEditingId(d)}
+                          className="btn btn-danger-quiet btn-sm"
+                          onClick={() => setCancelling(b)}
                         >
-                          수정
+                          강제 취소
                         </button>
-                      </div>
-                    ) : (
-                      "-"
-                    )}
-                  </td>
-                  <td>{d?.email ?? "-"}</td>
-                  <td className="wrap">{b.purpose}</td>
-                  <td style={{ textAlign: "right" }}>
-                    {isPastBooking(clock, b) ? (
-                      <span className="hint">지난 예약</span>
-                    ) : (
-                      <button
-                        type="button"
-                        className="btn btn-danger-quiet btn-sm"
-                        onClick={() => setCancelling(b)}
-                      >
-                        강제 취소
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
           </tbody>
         </table>
       </div>
-      <p className="hint">{rows.length}건 표시 중</p>
+      {ready && <p className="hint">{rows.length}건 표시 중</p>}
       {editingId && (
         <StudentIdDialog
           key={editingId.id}

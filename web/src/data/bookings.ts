@@ -4,7 +4,6 @@ import {
   type FirestoreError,
   getDoc,
   getDocs,
-  onSnapshot,
   query,
   runTransaction,
   serverTimestamp,
@@ -16,6 +15,7 @@ import {
 import { planCancel } from "../domain/cancelPlan";
 import { isPastBooking } from "../domain/day";
 import { maskName, seoulClock } from "../domain/time";
+import { listenDoc, listenQuery } from "./listen";
 import { db } from "../lib/firebase";
 import {
   type Booking,
@@ -64,7 +64,7 @@ export const watchBookingsBetween = (
   onData: (b: Booking[]) => void,
   onError: OnError,
 ): Unsubscribe =>
-  onSnapshot(
+  listenQuery(
     query(collection(db, "bookings"), where("date", ">=", from), where("date", "<=", to)),
     (snap) => onData(parseDocs(bookingSchema, snap.docs)),
     onError,
@@ -75,7 +75,7 @@ export const watchMyBookings = (
   onData: (b: Booking[]) => void,
   onError: OnError,
 ): Unsubscribe =>
-  onSnapshot(
+  listenQuery(
     query(collection(db, "bookings"), where("uid", "==", uid)),
     (snap) => onData(parseDocs(bookingSchema, snap.docs)),
     onError,
@@ -85,7 +85,7 @@ export const watchAllDetails = (
   onData: (d: BookingDetails[]) => void,
   onError: OnError,
 ): Unsubscribe =>
-  onSnapshot(
+  listenQuery(
     collection(db, "bookingDetails"),
     (snap) => onData(parseDocs(detailsSchema, snap.docs)),
     onError,
@@ -96,7 +96,7 @@ export const watchDetails = (
   onData: (d: BookingDetails | null) => void,
   onError: OnError,
 ): Unsubscribe =>
-  onSnapshot(
+  listenDoc(
     detailsRef(id),
     (snap) => {
       const data = parseDoc(detailsSchema, snap);

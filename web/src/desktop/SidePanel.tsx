@@ -1,9 +1,11 @@
 import { Link } from "react-router";
 import { type Booking, byTime, isPastBooking } from "../domain/day";
 import { type Clock, dateLabel, durationLabel, rangeLabel } from "../domain/time";
+import type { Loadable } from "../hooks/useWatch";
 import { emailEnabled } from "../lib/notify";
 import { Icon } from "../ui/Icon";
 import { BookingRow, Summary } from "../ui/parts";
+import { LoadError, RowsSkeleton } from "../ui/Skeleton";
 
 export type Done = {
   readonly id: string;
@@ -88,13 +90,16 @@ export const IdlePanel = ({
   mine,
   clock,
 }: {
-  readonly mine: readonly Booking[];
+  readonly mine: Loadable<readonly Booking[]>;
   readonly clock: Clock;
 }) => {
-  const upcoming = mine
-    .filter((b) => !isPastBooking(clock, b))
-    .toSorted(byTime)
-    .slice(0, 3);
+  const upcoming =
+    mine.kind === "ready"
+      ? mine.data
+          .filter((b) => !isPastBooking(clock, b))
+          .toSorted(byTime)
+          .slice(0, 3)
+      : [];
   return (
     <>
       <div className="empty">
@@ -107,7 +112,11 @@ export const IdlePanel = ({
       </div>
       <div>
         <div className="section-title">다가오는 내 예약</div>
-        {upcoming.length ? (
+        {mine.kind === "loading" ? (
+          <RowsSkeleton rows={2} label="내 예약을 불러오는 중이에요" />
+        ) : mine.kind === "error" ? (
+          <LoadError message="내 예약을 불러오지 못했어요." retry={mine.retry} />
+        ) : upcoming.length ? (
           <div className="list">
             {upcoming.map((b) => (
               <BookingRow key={b.id} b={b} to={`/my/${b.id}`} clock={clock} />

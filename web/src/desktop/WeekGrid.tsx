@@ -24,6 +24,7 @@ type Props = {
   readonly drag: CellDrag;
   readonly onCellKey: (date: string, x: number) => void;
   readonly onBooking: (b: Booking) => void;
+  readonly placeholder?: "loading" | "error" | undefined;
 };
 
 const at = (row: number | string, col: number) => ({ gridRow: row, gridColumn: col });
@@ -71,6 +72,7 @@ export const WeekGrid = ({
   drag,
   onCellKey,
   onBooking,
+  placeholder,
 }: Props) => {
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -93,6 +95,19 @@ export const WeekGrid = ({
   }
   days.forEach((date, ci) => {
     const col = ci + 2;
+    if (placeholder) {
+      for (let h = 0; h < 24; h++) {
+        cells.push(
+          <div
+            key={`${date}-sk${h}`}
+            className={placeholder === "loading" ? "sk-fill wg-sk" : "wg-sk off"}
+            style={at(`${h * 2 + 1} / span 2`, col)}
+            aria-hidden="true"
+          />,
+        );
+      }
+      return;
+    }
     const day = onDate(bookings, date);
     for (let x = 0; x < 48;) {
       const b = bookingAt(day, x);
@@ -178,7 +193,7 @@ export const WeekGrid = ({
           </div>
         ))}
       </div>
-      <div className="wg-scroll" ref={scroller}>
+      <div className="wg-scroll" ref={scroller} aria-busy={placeholder === "loading"}>
         <div className={drag.dragging ? "wg dragging" : "wg"} onPointerDown={drag.onPointerDown}>
           {cells}
         </div>

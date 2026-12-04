@@ -3,7 +3,6 @@ import {
   deleteDoc,
   doc,
   type FirestoreError,
-  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
@@ -11,6 +10,7 @@ import {
   type Unsubscribe,
   updateDoc,
 } from "firebase/firestore";
+import { listenDoc, listenQuery } from "./listen";
 import { db } from "../lib/firebase";
 import {
   type AdminEntry,
@@ -29,20 +29,20 @@ export const watchIsAdmin = (
   email: string,
   onData: (isAdmin: boolean) => void,
   onError: OnError,
-): Unsubscribe => onSnapshot(doc(db, "admins", email), (snap) => onData(snap.exists()), onError);
+): Unsubscribe => listenDoc(doc(db, "admins", email), (snap) => onData(snap.exists()), onError);
 
 export const watchSuperEmail = (
   onData: (email: string | null) => void,
   onError: OnError,
 ): Unsubscribe =>
-  onSnapshot(
+  listenDoc(
     doc(db, "meta", "roles"),
     (snap) => onData(parseDoc(rolesSchema, snap)?.superEmail ?? null),
     onError,
   );
 
 export const watchAdmins = (onData: (list: AdminEntry[]) => void, onError: OnError): Unsubscribe =>
-  onSnapshot(
+  listenQuery(
     collection(db, "admins"),
     (snap) =>
       onData(parseDocs(adminSchema, snap.docs).map(({ id, ...rest }) => ({ ...rest, email: id }))),
@@ -53,14 +53,14 @@ export const watchCancelLogs = (
   onData: (list: CancelLog[]) => void,
   onError: OnError,
 ): Unsubscribe =>
-  onSnapshot(
+  listenQuery(
     query(collection(db, "cancelLogs"), orderBy("at", "desc")),
     (snap) => onData(parseDocs(cancelLogSchema, snap.docs)),
     onError,
   );
 
 export const watchHandover = (onData: (done: number[]) => void, onError: OnError): Unsubscribe =>
-  onSnapshot(
+  listenDoc(
     doc(db, "meta", "handover"),
     (snap) => onData(parseDoc(handoverSchema, snap)?.done ?? []),
     onError,

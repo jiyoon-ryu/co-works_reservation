@@ -22,9 +22,11 @@ import {
 } from "../domain/time";
 import { useClock } from "../hooks/env";
 import { useBookingsBetween } from "../hooks/useBookings";
+import { dataOr } from "../hooks/useWatch";
 import { Icon } from "../ui/Icon";
 import { Sheet, useToast } from "../ui/overlays";
 import { Stepper, Summary } from "../ui/parts";
+import { Bone, LoadError } from "../ui/Skeleton";
 import { BookSheet } from "./BookSheet";
 import { MobileShell, SubTop } from "./chrome";
 import { DayTimeline } from "./DayTimeline";
@@ -42,7 +44,9 @@ const DayView = ({ date }: { readonly date: string }) => {
   const toast = useToast();
   const navigate = useNavigate();
   const ws = weekStart(date);
-  const bookings = useBookingsBetween(ws, addDays(ws, 6));
+  const week = useBookingsBetween(ws, addDays(ws, 6));
+  const bookings = dataOr(week, []);
+  const ready = week.kind === "ready";
   const [sel, setSel] = useState<Selection | null>(null);
   const [sheet, setSheet] = useState<
     { readonly kind: "book" } | { readonly kind: "info"; readonly b: Booking } | null
@@ -115,10 +119,14 @@ const DayView = ({ date }: { readonly date: string }) => {
           >
             {DOW[toDate(d).getDay()]}
             <b>{toDate(d).getDate()}</b>
-            <i
-              className="bar"
-              style={{ background: `var(--h${heatLevel(bookedSlots(bookings, d))})` }}
-            />
+            {ready ? (
+              <i
+                className="bar"
+                style={{ background: `var(--h${heatLevel(bookedSlots(bookings, d))})` }}
+              />
+            ) : (
+              <i className="bar sk-fill" />
+            )}
           </Link>
         ))}
       </div>
@@ -126,8 +134,15 @@ const DayView = ({ date }: { readonly date: string }) => {
         <span>
           {sel ? "다른 칸을 누르면 끝 시간이 바뀌어요" : "시작할 칸을 누르면 1시간이 잡혀요"}
         </span>
-        <span>남은 {durationLabel(freeSlotsLeft(bookings, date, clock))}</span>
+        {ready ? (
+          <span>남은 {durationLabel(freeSlotsLeft(bookings, date, clock))}</span>
+        ) : (
+          <Bone w={72} h={12} />
+        )}
       </div>
+      {week.kind === "error" && (
+        <LoadError message="예약 현황을 불러오지 못했어요." retry={week.retry} />
+      )}
       <DayTimeline
         date={date}
         day={onDate(bookings, date)}
@@ -136,6 +151,7 @@ const DayView = ({ date }: { readonly date: string }) => {
         sel={sel}
         onTap={(x) => apply(tapSlot(ctx, sel, date, x))}
         onBooking={openBooking}
+        placeholder={ready ? undefined : week.kind}
       />
       {sheet?.kind === "book" && sel && (
         <BookSheet

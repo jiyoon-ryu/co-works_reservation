@@ -1,0 +1,139 @@
+:root {
+  --sk-base: #ececef;
+  --sk-hi: rgba(255, 255, 255, 0.75);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sk-base: #212126;
+    --sk-hi: rgba(255, 255, 255, 0.07);
+  }
+}
+
+/* 배경을 뷰포트에 고정해 화면의 모든 뼈대 위로 빛 하나가 같이 지나가게 한다. */
+.sk,
+.sk-fill {
+  background-color: var(--sk-base);
+  background-image: linear-gradient(100deg, transparent 38%, var(--sk-hi) 50%, transparent 62%);
+  background-size: 200vw 100%;
+  background-attachment: fixed;
+  animation: sk-sweep 1.6s linear infinite;
+}
+/* 금방 끝나는 로딩에서 깜빡이지 않도록 조금 늦게 나타난다. */
+.sk {
+  display: block;
+  flex: none;
+  max-width: 100%;
+  border-radius: 6px;
+  animation:
+    sk-in 240ms ease-out 120ms both,
+    sk-sweep 1.6s linear infinite;
+}
+@keyframes sk-sweep {
+  from {
+    background-position: -200vw 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+@keyframes sk-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sk,
+  .sk-fill {
+    background-image: none;
+    animation: none;
+  }
+}
+
+.sk-row {
+  pointer-events: none;
+}
+.sk-row .datebox,
+.sk-row .main {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sk-row .datebox {
+  align-items: center;
+}
+.sk-detail .sk-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 0;
+}
+.sk-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sk-tr td {
+  height: 49px;
+}
+
+/* 시간표와 타임라인 */
+.wg-sk {
+  border-radius: 5px;
+}
+.dlist .wg-sk {
+  border-radius: 10px;
+}
+.wg-sk.off {
+  background: var(--h0);
+  opacity: 0.6;
+}
+
+.load-error {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--danger-wash);
+  color: var(--danger);
+  font-size: 14px;
+}
+.load-error span {
+  flex: 1;
+  color: var(--text);
+}
+.d-main > .load-error {
+  margin: 0 16px 10px 12px;
+}
+.daymeta + .load-error {
+  margin: 8px 16px 0;
+}
+
+/* 로그인 확인 중 앱 뼈대 */
+.sk-nav {
+  display: flex;
+  gap: 8px;
+}
+.sk-board {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  padding: 0 16px 20px 12px;
+}
+.sk-board .sk {
+  flex: 1;
+}
+.sk-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sk-cal {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 16px;
+}

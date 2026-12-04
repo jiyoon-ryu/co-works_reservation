@@ -4,16 +4,24 @@ import { useSignedIn } from "../auth/session";
 import { grantAdmin } from "../data/admins";
 import type { AdminEntry } from "../data/schemas";
 import { firebaseMessage } from "../hooks/useSubmitBooking";
+import { dataOr } from "../hooks/useWatch";
 import { Avatar } from "../ui/Avatar";
 import { Icon } from "../ui/Icon";
 import { useToast } from "../ui/overlays";
+import { LoadError, LoadingNote, TableError, TableRowsSkeleton } from "../ui/Skeleton";
 import { useAdminData } from "./AdminLayout";
 import { RevokeDialog, TransferDialog } from "./RoleDialogs";
 
 const SCHOOL = /^[a-z0-9._%+-]+@korea\.ac\.kr$/;
 const dateOnly = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" });
 
-const GrantForm = ({ admins }: { readonly admins: readonly AdminEntry[] }) => {
+const GrantForm = ({
+  admins,
+  ready,
+}: {
+  readonly admins: readonly AdminEntry[];
+  readonly ready: boolean;
+}) => {
   const { me } = useSignedIn();
   const toast = useToast();
   const [email, setEmail] = useState("");
@@ -58,7 +66,7 @@ const GrantForm = ({ admins }: { readonly admins: readonly AdminEntry[] }) => {
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
-        <button type="submit" className="btn btn-primary">
+        <button type="submit" className="btn btn-primary" disabled={!ready}>
           관리자로 추가
         </button>
       </div>
@@ -78,7 +86,8 @@ const GrantForm = ({ admins }: { readonly admins: readonly AdminEntry[] }) => {
 
 export const RolesPage = () => {
   const { me, role, superEmail } = useSignedIn();
-  const { admins } = useAdminData();
+  const { admins: loaded } = useAdminData();
+  const admins = dataOr(loaded, []);
   const [dialog, setDialog] = useState<{
     readonly kind: "revoke" | "transfer";
     readonly target: AdminEntry;
@@ -137,15 +146,16 @@ export const RolesPage = () => {
         </section>
       </div>
       {isSuper ? (
-        <GrantForm admins={admins} />
+        <GrantForm admins={admins} ready={loaded.kind === "ready"} />
       ) : (
         <div className="note">
           <Icon name="alert" />
           <span>권한 변경은 슈퍼 관리자만 할 수 있어요.</span>
         </div>
       )}
+      {loaded.kind === "loading" && <LoadingNote label="관리자 목록을 불러오는 중이에요" />}
       <div className="table-wrap">
-        <table>
+        <table aria-busy={loaded.kind === "loading"}>
           <thead>
             <tr>
               <th>관리자</th>
@@ -158,6 +168,14 @@ export const RolesPage = () => {
             </tr>
           </thead>
           <tbody>
+            {loaded.kind === "loading" && (
+              <TableRowsSkeleton rows={3} cols={[220, 84, 150, 90, 120]} />
+            )}
+            {loaded.kind === "error" && (
+              <TableError cols={5}>
+                <LoadError message="관리자 목록을 불러오지 못했어요." retry={loaded.retry} />
+              </TableError>
+            )}
             {sorted.map((a) => {
               const mine = a.email === me.email;
               const thisIsSuper = a.email === superEmail;
