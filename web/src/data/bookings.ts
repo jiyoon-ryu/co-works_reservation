@@ -3,17 +3,19 @@ import {
   doc,
   type FirestoreError,
   getDoc,
+  getDocs,
   onSnapshot,
   query,
   runTransaction,
   serverTimestamp,
-  setDoc,
   type Unsubscribe,
+  updateDoc,
   where,
   writeBatch,
 } from "firebase/firestore";
 import { planCancel } from "../domain/cancelPlan";
-import { maskName } from "../domain/time";
+import { isPastBooking } from "../domain/day";
+import { maskName, seoulClock } from "../domain/time";
 import { db } from "../lib/firebase";
 import {
   type Booking,
@@ -89,6 +91,20 @@ export const watchAllDetails = (
     onError,
   );
 
+export const watchDetails = (
+  id: string,
+  onData: (d: BookingDetails | null) => void,
+  onError: OnError,
+): Unsubscribe =>
+  onSnapshot(
+    detailsRef(id),
+    (snap) => {
+      const data = parseDoc(detailsSchema, snap);
+      onData(data ? { ...data, id } : null);
+    },
+    onError,
+  );
+
 export const readDetails = async (id: string): Promise<BookingDetails | null> => {
   const data = parseDoc(detailsSchema, await getDoc(detailsRef(id)));
   return data ? { ...data, id } : null;
@@ -96,6 +112,32 @@ export const readDetails = async (id: string): Promise<BookingDetails | null> =>
 
 export const readSavedStudentId = async (uid: string): Promise<string | null> =>
   parseDoc(profileSchema, await getDoc(doc(db, "users", uid)))?.studentId ?? null;
+
+// 규칙이 예약마다 부모 문서를 읽는데 배치 하나는 문서 접근 20회까지라 나눠 쓴다.
+const DETAILS_PER_BATCH = 15;
+// 곧 끝날 예약을 넣으면 커밋 시점에 규칙(끝 시각 > 지금)이 배치를 통째로 거절하므로 여유를 두고 뺀다.
+const ENDING_SOON_MS = 5 * 60_000;
+
+/** 다음 예약에 채울 학번과 아직 끝나지 않은 내 예약들의 학번을 바꾸고, 바뀐 예약 수를 돌려준다. */
+export const changeMyStudentId = async (uid: string, studentId: string): Promise<number> => {
+  const soon = seoulClock(new Date(Date.now() + ENDING_SOON_MS));
+  const snap = await getDocs(query(collection(db, "bookings"), where("uid", "==", uid)));
+  const ids = parseDocs(bookingSchema, snap.docs)
+    .filter((b) => !isPastBooking(soon, b))
+    .map((b) => b.id);
+  for (let i = 0; i === 0 || i < ids.length; i += DETAILS_PER_BATCH) {
+    const batch = writeBatch(db);
+    if (i === 0) batch.set(doc(db, "users", uid), { studentId });
+    for (const id of ids.slice(i, i + DETAILS_PER_BATCH)) {
+      batch.update(detailsRef(id), { studentId });
+    }
+    await batch.commit();
+  }
+  return ids.length;
+};
+
+export const correctStudentId = (bookingId: string, studentId: string): Promise<void> =>
+  updateDoc(detailsRef(bookingId), { studentId });
 
 export const createBooking = async (me: Me, nb: NewBooking): Promise<string> => {
   const ref = doc(collection(db, "bookings"));
@@ -121,8 +163,8 @@ export const createBooking = async (me: Me, nb: NewBooking): Promise<string> => 
       email: me.email,
       studentId: nb.studentId,
     });
+    tx.set(doc(db, "users", me.uid), { studentId: nb.studentId });
   });
-  await setDoc(doc(db, "users", me.uid), { studentId: nb.studentId });
   return ref.id;
 };
 

@@ -68,6 +68,11 @@ service cloud.firestore {
       return existsAfter(p) && getAfter(p).data.uid == uid && getAfter(p).data.date == date
         && getAfter(p).data.start <= s && s < getAfter(p).data.end;
     }
+    function ownBookingNotOver(id) {
+      let p = /databases/$(database)/documents/bookings/$(id);
+      return exists(p) && get(p).data.uid == request.auth.uid
+        && slotTime(get(p).data.date, get(p).data.end) > request.time;
+    }
     function validBooking(b) {
       return b.keys().hasOnly(['date', 'start', 'end', 'uid', 'maskedName', 'purpose', 'createdAt'])
         && b.date is string && b.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
@@ -126,6 +131,11 @@ service cloud.firestore {
         && request.resource.data.studentId is string && request.resource.data.studentId.matches('^[0-9]{10}$')
         && existsAfter(/databases/$(database)/documents/bookings/$(id))
         && getAfter(/databases/$(database)/documents/bookings/$(id)).data.uid == request.auth.uid;
+      // 학번만 고칠 수 있다. 본인은 아직 끝나지 않은 예약만, 관리자는 지난 기록까지 바로잡을 수 있다.
+      allow update: if kuUser()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['studentId'])
+        && request.resource.data.studentId is string && request.resource.data.studentId.matches('^[0-9]{10}$')
+        && (isStaff() || (resource.data.uid == request.auth.uid && ownBookingNotOver(id)));
       allow delete: if kuUser() && (resource.data.uid == request.auth.uid || isStaff())
         && !existsAfter(/databases/$(database)/documents/bookings/$(id));
     }

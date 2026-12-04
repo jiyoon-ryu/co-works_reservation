@@ -18,6 +18,7 @@ import { Icon } from "../ui/Icon";
 import { useAdminData } from "./AdminLayout";
 import { downloadCsv } from "./csv";
 import { ForceCancelDialog } from "./ForceCancelDialog";
+import { StudentIdDialog } from "./StudentIdDialog";
 
 type Range = "today" | "week" | "all";
 const RANGES: readonly (readonly [Range, string])[] = [
@@ -32,6 +33,7 @@ export const ReservationsPage = () => {
   const [range, setRange] = useState<Range>("week");
   const [query, setQuery] = useState("");
   const [cancelling, setCancelling] = useState<Booking | null>(null);
+  const [editingId, setEditingId] = useState<BookingDetails | null>(null);
   const all = useBookingsBetween("0000-01-01", "9999-12-31");
   const details = new Map(
     dataOr(useWatch("details", watchAllDetails), []).map((d): [string, BookingDetails] => [
@@ -156,7 +158,23 @@ export const ReservationsPage = () => {
                   <td>{dateLabel(b.date)}</td>
                   <td>{rangeLabel(b.start, b.end)}</td>
                   <td>{d?.name ?? b.maskedName}</td>
-                  <td>{d?.studentId ?? "-"}</td>
+                  <td>
+                    {d ? (
+                      <div className="sid-row">
+                        {d.studentId}
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          aria-label={`${d.name} 학번 수정`}
+                          onClick={() => setEditingId(d)}
+                        >
+                          수정
+                        </button>
+                      </div>
+                    ) : (
+                      "-"
+                    )}
+                  </td>
                   <td>{d?.email ?? "-"}</td>
                   <td className="wrap">{b.purpose}</td>
                   <td style={{ textAlign: "right" }}>
@@ -179,6 +197,13 @@ export const ReservationsPage = () => {
         </table>
       </div>
       <p className="hint">{rows.length}건 표시 중</p>
+      {editingId && (
+        <StudentIdDialog
+          key={editingId.id}
+          details={editingId}
+          onClose={() => setEditingId(null)}
+        />
+      )}
       {cancelling && (
         <ForceCancelDialog
           booking={cancelling}

@@ -1,7 +1,8 @@
 import { FirebaseError } from "firebase/app";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useSignedIn } from "../auth/session";
-import { cancelSlots, MissingDetailsError, readDetails } from "../data/bookings";
+import { cancelSlots, MissingDetailsError, watchDetails } from "../data/bookings";
+import type { BookingDetails } from "../data/schemas";
 import { type Booking, isPastBooking } from "../domain/day";
 import {
   type Clock,
@@ -12,6 +13,7 @@ import {
   rangeLabel,
 } from "../domain/time";
 import { firebaseMessage } from "../hooks/useSubmitBooking";
+import { dataOr, useWatch } from "../hooks/useWatch";
 import { notifyCancelled } from "../lib/notify";
 import { Icon } from "./Icon";
 import { Dialog, useToast } from "./overlays";
@@ -24,11 +26,13 @@ export const MyBookingDetail = ({ booking, clock }: Props) => {
   const toast = useToast();
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
   const [confirming, setConfirming] = useState(false);
-  const [studentId, setStudentId] = useState<string | null>(null);
-
-  useEffect(() => {
-    void readDetails(booking.id).then((d) => setStudentId(d?.studentId ?? null));
-  }, [booking.id]);
+  const details = dataOr(
+    useWatch<BookingDetails | null>(`details:${booking.id}`, (onData, onError) =>
+      watchDetails(booking.id, onData, onError),
+    ),
+    null,
+  );
+  const studentId = details?.studentId ?? null;
 
   const slots = Array.from({ length: booking.end - booking.start }, (_, i) => booking.start + i);
   const kept = slots.filter((x) => !picked.has(x));

@@ -1,5 +1,6 @@
 import {
   createContext,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   use,
   useCallback,
@@ -51,17 +52,40 @@ type DialogProps = {
   readonly onClose: () => void;
 };
 
+const FOCUSABLE = "button:not(:disabled), input, textarea";
+
 export const Dialog = ({ title, children, actions, onClose }: DialogProps) => {
   useEscape(onClose);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = box.current;
+    (el?.querySelector<HTMLElement>("input, textarea") ?? el)?.focus();
+  }, []);
+  const keepTabInside = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "Tab" || !box.current) return;
+    const items = [...box.current.querySelectorAll<HTMLElement>(FOCUSABLE)];
+    const first = items[0];
+    const last = items.at(-1);
+    if (!first || !last) return;
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
   return (
     <>
       <div className="scrim" onClick={onClose} aria-hidden="true" />
       <div
+        ref={box}
         className="dialog"
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="dlg-t"
         tabIndex={-1}
+        onKeyDown={keepTabInside}
       >
         <h2 id="dlg-t">{title}</h2>
         {children}

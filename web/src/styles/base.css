@@ -178,6 +178,17 @@
   font-size: 13px;
   color: var(--muted);
 }
+.sid-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.sid-row b,
+.sid-row .input {
+  flex: 1;
+  min-width: 0;
+}
 .hint-danger {
   font-size: 13px;
   color: var(--danger);

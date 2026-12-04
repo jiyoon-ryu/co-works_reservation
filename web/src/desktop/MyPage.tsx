@@ -5,6 +5,7 @@ import { useMyBookings } from "../hooks/useBookings";
 import { useClock } from "../hooks/env";
 import { MyBookingDetail } from "../ui/MyBookingDetail";
 import { BookingRow } from "../ui/parts";
+import { StudentIdCard } from "../ui/StudentIdCard";
 
 export const DesktopMy = () => {
   const { me } = useSignedIn();
@@ -56,6 +57,12 @@ export const DesktopMy = () => {
               </div>
             </section>
           )}
+          <section>
+            <div className="section-title">학번</div>
+            <div className="card">
+              <StudentIdCard />
+            </div>
+          </section>
         </div>
         <div className="card">
           {selected ? (

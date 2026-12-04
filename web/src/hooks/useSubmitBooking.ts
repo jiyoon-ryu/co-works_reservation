@@ -8,7 +8,7 @@ export type SubmitResult =
   | { readonly ok: true; readonly id: string }
   | { readonly ok: false; readonly message: string };
 
-const STUDENT_ID = /^\d{10}$/;
+export const STUDENT_ID = /^\d{10}$/;
 
 export const firebaseMessage = (e: FirebaseError): string => {
   switch (e.code) {

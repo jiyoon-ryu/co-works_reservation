@@ -9,6 +9,7 @@ import { emailEnabled } from "../lib/notify";
 import { Avatar } from "../ui/Avatar";
 import { Icon } from "../ui/Icon";
 import { MyBookingDetail } from "../ui/MyBookingDetail";
+import { StudentIdCard } from "../ui/StudentIdCard";
 import { BookingRow, Summary } from "../ui/parts";
 import { MobileShell, RootTop, SubTop } from "./chrome";
 
@@ -90,6 +91,12 @@ export const MobileMy = () => {
             </div>
           </section>
         )}
+        <section>
+          <div className="section-title">학번</div>
+          <div className="m-card">
+            <StudentIdCard />
+          </div>
+        </section>
         <section>
           <div className="m-card account">
             <Avatar name={me.name} photoURL={me.photoURL} size="lg" />

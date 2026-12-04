@@ -191,6 +191,50 @@ describe("예약자 정보", () => {
   test("관리자는 예약자 정보를 읽을 수 있다", async () => {
     await assertSucceeds(ku("helper", ADMIN).doc("bookingDetails/b1").get());
   });
+
+  test("본인은 다가오는 예약의 학번을 고칠 수 있다", async () => {
+    await assertSucceeds(ku("minsu").doc("bookingDetails/b1").update({ studentId: "2022130999" }));
+  });
+
+  test("학번 말고 이름·이메일은 고칠 수 없다", async () => {
+    await assertFails(ku("minsu").doc("bookingDetails/b1").update({ name: "다른 이름" }));
+  });
+
+  test("학번과 함께 이메일을 바꾸는 요청은 본인과 관리자 모두 거부된다", async () => {
+    const change = { studentId: "2022130999", email: "other@korea.ac.kr" };
+    await assertFails(ku("minsu").doc("bookingDetails/b1").update(change));
+    await assertFails(ku("helper", ADMIN).doc("bookingDetails/b1").update(change));
+  });
+
+  test("10자리 숫자가 아닌 학번은 거부된다", async () => {
+    await assertFails(ku("minsu").doc("bookingDetails/b1").update({ studentId: "2022" }));
+  });
+
+  test("다른 학생은 남의 학번을 고칠 수 없다", async () => {
+    await assertFails(ku("jiho").doc("bookingDetails/b1").update({ studentId: "2022130999" }));
+  });
+
+  describe("지난 예약", () => {
+    beforeEach(async () => {
+      await env.withSecurityRulesDisabled(async (ctx) => {
+        const db = ctx.firestore();
+        await db
+          .doc("bookings/old")
+          .set(bookingDoc({ date: YESTERDAY, start: 20, end: 22 }, "minsu"));
+        await db.doc("bookingDetails/old").set(detailsDoc("minsu"));
+      });
+    });
+
+    test("본인은 지난 예약의 학번을 고칠 수 없다", async () => {
+      await assertFails(ku("minsu").doc("bookingDetails/old").update({ studentId: "2022130999" }));
+    });
+
+    test("관리자는 지난 예약의 학번도 고칠 수 있다", async () => {
+      await assertSucceeds(
+        ku("helper", ADMIN).doc("bookingDetails/old").update({ studentId: "2022130999" }),
+      );
+    });
+  });
 });
 
 describe("권한", () => {
