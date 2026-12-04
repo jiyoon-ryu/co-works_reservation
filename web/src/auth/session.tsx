@@ -22,7 +22,12 @@ export type Me = {
 export type Session =
   | { readonly kind: "loading" }
   | { readonly kind: "signedOut"; readonly rejectedEmail: string | null }
-  | { readonly kind: "signedIn"; readonly me: Me; readonly role: Role };
+  | {
+      readonly kind: "signedIn";
+      readonly me: Me;
+      readonly role: Role;
+      readonly superEmail: string | null;
+    };
 
 type SessionApi = {
   readonly session: Session;
@@ -89,6 +94,7 @@ export const SessionProvider = ({ children }: { readonly children: ReactNode }) 
             kind: "signedIn",
             me: toMe(user),
             role: !isAdmin ? "user" : superEmail === toMe(user).email ? "super" : "admin",
+            superEmail: isAdmin ? superEmail : null,
           };
 
   const api: SessionApi = {
@@ -117,7 +123,11 @@ export const useSession = (): SessionApi => {
   return api;
 };
 
-export const useSignedIn = (): { readonly me: Me; readonly role: Role } => {
+export const useSignedIn = (): {
+  readonly me: Me;
+  readonly role: Role;
+  readonly superEmail: string | null;
+} => {
   const { session } = useSession();
   if (session.kind !== "signedIn") throw new Error("useSignedIn used before sign-in");
   return session;

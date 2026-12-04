@@ -16,7 +16,13 @@ describe("seoulClock", () => {
 
 describe("표시 문구", () => {
   test("칸 수를 시간 문구로 바꾼다", () => {
-    expect([1, 2, 3, 12].map(durationLabel)).toEqual(["30분", "1시간", "1시간 30분", "6시간"]);
+    expect([0, 1, 2, 3, 12].map(durationLabel)).toEqual([
+      "0시간",
+      "30분",
+      "1시간",
+      "1시간 30분",
+      "6시간",
+    ]);
   });
 
   test("떨어진 칸은 구간별로 묶는다", () => {

@@ -45,7 +45,7 @@ export const rangeLabel = (s: number, e: number): string => `${slotLabel(s)}–$
 export const durationLabel = (slots: number): string => {
   const h = Math.floor(slots / 2);
   const half = slots % 2 === 1;
-  if (h === 0) return "30분";
+  if (h === 0) return half ? "30분" : "0시간";
   return half ? `${h}시간 30분` : `${h}시간`;
 };
 export const dateLabel = (key: string): string => {

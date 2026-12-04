@@ -1,4 +1,9 @@
 import { Navigate, Route, Routes } from "react-router";
+import { AdminLayout } from "./admin/AdminLayout";
+import { HandoverPage } from "./admin/HandoverPage";
+import { LogsPage } from "./admin/LogsPage";
+import { ReservationsPage } from "./admin/ReservationsPage";
+import { RolesPage } from "./admin/RolesPage";
 import { useSession } from "./auth/session";
 import { DesktopHome } from "./desktop/HomePage";
 import { DesktopMy } from "./desktop/MyPage";
@@ -15,6 +20,12 @@ const DesktopRoutes = () => (
       <Route index element={<DesktopHome />} />
       <Route path="my" element={<DesktopMy />} />
       <Route path="my/:id" element={<DesktopMy />} />
+      <Route path="admin" element={<AdminLayout />}>
+        <Route index element={<ReservationsPage />} />
+        <Route path="logs" element={<LogsPage />} />
+        <Route path="roles" element={<RolesPage />} />
+        <Route path="handover" element={<HandoverPage />} />
+      </Route>
     </Route>
     <Route path="*" element={<Navigate to="/" replace />} />
   </Routes>
