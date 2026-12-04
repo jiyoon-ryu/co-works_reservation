@@ -82,7 +82,7 @@
 - Firebase Hosting — 정적 파일 배포
 - Firebase Firestore — 예약 데이터 저장 (별도 백엔드 서버 없이 클라이언트에서 직접 접근)
 - Firebase Authentication — 관리자 페이지 로그인
-- Google Apps Script — 예약/취소 이메일 발송 (`google-apps-script/emailWebApp.gs`)
+- Google Apps Script — 예약/취소 이메일 발송 (`google-apps-script/emailWebApp.gs`), 리뉴얼 앱의 구글 캘린더 동기화 (`google-apps-script/calendarWebApp.gs`)
 
 ### CI/CD
 
@@ -104,7 +104,8 @@ co-works_reservation/
 ├─ style.css
 ├─ emailConfig.js           # Google Apps Script 웹앱 URL / 시크릿 설정
 ├─ google-apps-script/
-│  └─ emailWebApp.gs        # 이메일 발송용 Apps Script 소스 (script.google.com에 붙여넣는 코드)
+│  ├─ emailWebApp.gs        # 이메일 발송용 Apps Script 소스 (script.google.com에 붙여넣는 코드)
+│  └─ calendarWebApp.gs     # 리뉴얼 앱의 구글 캘린더 동기화용 Apps Script 소스
 ├─ firebase.json
 ├─ firestore.rules
 └─ server/                  # 미사용 (레거시 백엔드 초안)
@@ -209,7 +210,7 @@ PR을 열면 GitHub Actions가 위 세 가지를 돌리고 미리보기 채널�
 |---|---|
 | `VITE_EMAIL_WEBAPP_URL`, `VITE_EMAIL_SECRET` | 예약·취소 메일 Apps Script 주소와 `SHARED_SECRET`. 비우면 메일을 보내지 않음 |
 | `VITE_CALENDAR_SYNC` | `true`일 때만 캘린더 동기화. 전환 전에는 비워 둠 |
-| `VITE_CALENDAR_WEBAPP_URL`, `VITE_CALENDAR_SECRET` | 캘린더 Apps Script 주소와 시크릿 |
+| `VITE_CALENDAR_WEBAPP_URL`, `VITE_CALENDAR_SECRET` | 캘린더 Apps Script 주소와 스크립트 속성 `SHARED_SECRET` (아래 "캘린더 동기화 설정") |
 | `VITE_USE_EMULATORS` | 로컬 개발에서만 `true` |
 
 ### 새 Firestore 컬렉션
@@ -239,12 +240,14 @@ PR을 열면 GitHub Actions가 위 세 가지를 돌리고 미리보기 채널�
 4. Firestore 콘솔에서 첫 슈퍼 관리자를 직접 만듭니다. `meta/roles` 문서에 `superEmail: "이름@korea.ac.kr"`, `admins/이름@korea.ac.kr` 문서에 `name`, `grantedBy: "console"`, `grantedAt`(timestamp)을 넣습니다. 이후 관리자 추가는 앱의 권한 관리에서 합니다.
 5. PR 미리보기 주소에서 로그인·예약·취소·관리자 화면을 한 번씩 확인합니다.
 6. 기존 예약 접수를 멈춘 뒤(공지), 앞으로 남은 기존 예약을 옮깁니다. 서비스 계정 키를 `GOOGLE_APPLICATION_CREDENTIALS`로 지정하고 `cd web && bun scripts/migrate-legacy.ts`로 미리 본 뒤 `--apply`를 붙여 실행합니다. 새 예약과 겹치는 건은 건너뛰고 알려 주니 관리자가 조율합니다.
-7. PR을 main에 합칩니다. 캘린더를 다시 쓸 거라면 이때 `VITE_CALENDAR_SYNC=true`와 캘린더 변수를 넣고 다시 배포합니다.
+7. 캘린더를 쓸 거라면 아래 "캘린더 동기화 설정"대로 새 캘린더 Apps Script를 배포하고, GitHub 변수에 `VITE_CALENDAR_SYNC=true`와 캘린더 변수를 넣습니다. 기존 사이트의 캘린더 스크립트는 저장소에 소스가 없어 이 스크립트로 바꿉니다.
+8. PR을 main에 합칩니다.
 
 ### 알려진 한계
 
 - **하루 6시간 합산**은 화면에서만 검사합니다. 한 번에 6시간 제한은 규칙이 막지만, 여러 예약의 합계는 규칙만으로 정확히 세기 어렵습니다.
-- **캘린더 동기화**는 다른 사람의 실명·이메일을 브라우저가 읽을 수 없어 가린 이름만 보냅니다. 기존 캘린더 Apps Script 소스가 저장소에 없어, 받는 쪽 형식은 전환 전에 확인이 필요합니다.
+- **캘린더 동기화**는 다른 사람의 실명·이메일을 브라우저가 읽을 수 없어 가린 이름과 사용 목적만 보냅니다. 캘린더 시크릿은 브라우저로 나가는 값이라, 마음먹으면 누구나 그날의 자동 일정을 바꿀 수 있습니다. 직접 넣은 일정은 건드리지 않고, 다음 예약 변경 때 실제 예약대로 다시 맞춰집니다.
+- 새 캘린더 Apps Script는 실제 구글 캘린더에서는 아직 돌려 보지 않았습니다. 첫 배포 뒤 예약 하나를 만들고 취소해 캘린더에 반영되는지 확인하세요.
 - **옮긴 기존 예약**은 로그인 계정과 연결돼 있지 않아 본인의 '내 예약'에 나오지 않고, 취소는 관리자가 대신합니다.
 - 메일은 기존 Apps Script를 그대로 부르지만, 실제 발송은 아직 확인하지 않았습니다.
 
@@ -283,7 +286,7 @@ PR을 열면 GitHub Actions가 위 세 가지를 돌리고 미리보기 채널�
 5. Google Cloud 콘솔 IAM에서 `co-works-reservation-system` 프로젝트에 새 담당자를 소유자로 추가하고 이전 담당자를 뺍니다.
 6. GitHub 저장소 Admin 권한을 새 담당자에게 주고, 배포용 시크릿 `FIREBASE_SERVICE_ACCOUNT_CO_WORKS_RESERVATION_SYSTEM`이 그대로 있는지 확인합니다.
 7. 메일·캘린더를 보내는 Apps Script는 학생회 공식 구글 계정 소유입니다. 공식 계정 비밀번호와 2단계 인증 수단을 넘깁니다.
-8. (선택) GitHub 변수 `VITE_EMAIL_SECRET`(전환 전에는 `emailConfig.js`의 시크릿)과 Apps Script의 `SHARED_SECRET`을 같은 값으로 함께 바꾸고 다시 배포합니다.
+8. (선택) GitHub 변수 `VITE_EMAIL_SECRET`(전환 전에는 `emailConfig.js`의 시크릿)과 Apps Script의 `SHARED_SECRET`을 같은 값으로 함께 바꾸고 다시 배포합니다. 캘린더도 `VITE_CALENDAR_SECRET`과 캘린더 스크립트 속성 `SHARED_SECRET`을 같은 방식으로 바꿉니다.
 
 **알아 둘 것**
 
@@ -306,6 +309,19 @@ PR을 열면 GitHub Actions가 위 세 가지를 돌리고 미리보기 채널�
 2. `google-apps-script/emailWebApp.gs` 내용을 그대로 붙여넣고, `SHARED_SECRET` 값을 임의의 문자열로 변경
 3. 배포 → 새 배포 → 웹 앱 (실행 계정: 나, 액세스 권한: 모든 사용자)로 배포
 4. 발급된 웹 앱 URL과 2번에서 정한 시크릿을 `emailConfig.js`의 `webAppUrl` / `secret`에 입력
+
+## 캘린더 동기화 설정
+
+리뉴얼 앱은 예약이 생기거나 취소될 때마다 그날 예약 전체를 `google-apps-script/calendarWebApp.gs`로 보내고, 이 스크립트가 학과 캘린더를 그대로 맞춥니다.
+
+1. 일정을 넣을 캘린더의 소유 계정(또는 편집 권한이 있는 학생회 공식 계정)으로 [script.google.com](https://script.google.com)에서 새 프로젝트를 만듭니다.
+2. `google-apps-script/calendarWebApp.gs` 내용을 그대로 붙여넣습니다.
+3. 프로젝트 설정 → 스크립트 속성에 `SHARED_SECRET`(임의의 긴 문자열)과 `CALENDAR_ID`(캘린더 설정 → 캘린더 통합의 캘린더 ID)를 넣습니다. 시크릿은 코드에 적지 않습니다.
+4. 캘린더에서 기존 자동 일정의 제목을 확인하고, `[CO-WORKS]`로 시작하지 않으면 스크립트의 `LEGACY_TITLE_PREFIXES`를 그 제목 앞부분으로 고칩니다. 그래야 옛 일정이 새 일정으로 바뀌고 중복되지 않습니다.
+5. 배포 → 새 배포 → 웹 앱(실행 계정: 나, 액세스 권한: 모든 사용자)으로 배포하고 권한을 승인합니다.
+6. 웹 앱 URL과 3번의 시크릿을 GitHub 변수 `VITE_CALENDAR_WEBAPP_URL`, `VITE_CALENDAR_SECRET`에 넣고 `VITE_CALENDAR_SYNC=true`로 켭니다.
+
+스크립트는 자기가 만든 일정(태그 `coworksBookingId`)과 옛 자동 일정만 고치고, 학과가 직접 넣은 일정은 그대로 둡니다. 일정 제목은 `[코웍스] 사용 목적 (가린 이름)`입니다.
 
 ---
 
