@@ -1,0 +1,336 @@
+/* ---------- mobile: iOS 27 (Liquid Glass) ---------- */
+#app.os-ios {
+  --m-bg: #f2f2f7;
+  --m-surface: #fff;
+  --m-slot: #fff;
+  --m-sel: rgba(118, 118, 128, 0.12);
+  --fill: rgba(118, 118, 128, 0.12);
+  --sep: rgba(60, 60, 67, 0.18);
+  --label2: rgba(60, 60, 67, 0.6);
+  --tint: #9b1c31;
+  --ios-red: #ff3b30;
+  --glass: rgba(255, 255, 255, 0.62);
+  --glass-hi: rgba(255, 255, 255, 0.95);
+  --glass-edge: rgba(0, 0, 0, 0.16);
+  --nav: 56px;
+  --tab-space: 112px;
+  --bar-space: 200px;
+  font-size: 17px;
+  letter-spacing: -0.01em;
+}
+@media (prefers-color-scheme: dark) {
+  #app.os-ios {
+    --m-bg: #000;
+    --m-surface: #1c1c1e;
+    --m-slot: #1c1c1e;
+    --m-sel: rgba(118, 118, 128, 0.28);
+    --fill: rgba(118, 118, 128, 0.24);
+    --sep: rgba(84, 84, 88, 0.6);
+    --label2: rgba(235, 235, 245, 0.6);
+    --tint: #ff8a99;
+    --ios-red: #ff453a;
+    --glass: rgba(40, 40, 42, 0.58);
+    --glass-hi: rgba(255, 255, 255, 0.22);
+    --glass-edge: rgba(0, 0, 0, 0.7);
+  }
+}
+.os-ios :is(.gbtn, .ggroup, .tabbar, .selbar, .sheet, .dialog, .toast) {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  backdrop-filter: blur(18px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 var(--glass-hi),
+    inset 0 -0.5px 0 var(--glass-hi),
+    0 0 0 0.5px var(--glass-edge),
+    0 8px 24px rgba(0, 0, 0, 0.1);
+}
+.os-ios .m-top {
+  min-height: var(--nav);
+  padding: 6px 16px;
+  background: var(--m-bg);
+}
+.os-ios .m-top.large {
+  padding: 8px 16px;
+}
+.os-ios .m-top.large h1 {
+  font-size: 34px;
+  line-height: 41px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+.os-ios .m-top.sub {
+  justify-content: space-between;
+}
+.os-ios .m-top.sub h1 {
+  position: absolute;
+  left: 104px;
+  right: 104px;
+  text-align: center;
+  font-size: 17px;
+  font-weight: 600;
+  pointer-events: none;
+}
+.os-ios .gbtn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--text);
+}
+.os-ios .ggroup {
+  height: 44px;
+  border-radius: 999px;
+  padding: 0 2px;
+}
+.os-ios .ggroup a,
+.os-ios .ggroup button {
+  width: 42px;
+  height: 44px;
+  color: var(--text);
+}
+.os-ios :is(.gbtn, .ggroup) .icon {
+  width: 22px;
+  height: 22px;
+  stroke-width: 2.2;
+}
+.os-ios :is(.gbtn, .ggroup a):active {
+  opacity: 0.6;
+}
+.os-ios .gbtn .avatar {
+  width: 36px;
+  height: 36px;
+}
+.os-ios .wstrip a {
+  border-radius: 18px;
+}
+.os-ios .tabbar {
+  left: 50%;
+  transform: translateX(-50%);
+  grid-template-columns: repeat(var(--tabs, 3), 116px);
+  bottom: calc(10px + var(--hb) + env(safe-area-inset-bottom));
+  height: 62px;
+  border-radius: 999px;
+  padding: 4px;
+}
+.os-ios .tabbar a {
+  gap: 1px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text);
+  border-radius: 999px;
+}
+.os-ios .tabbar a[aria-current="page"] {
+  color: var(--tint);
+  background: var(--fill);
+}
+.os-ios .tabbar .icon {
+  width: 26px;
+  height: 26px;
+}
+.os-ios .section-title {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--label2);
+  margin: 0 0 6px 20px;
+}
+.os-ios .list {
+  background: var(--m-surface);
+  border: 0;
+  border-radius: 24px;
+}
+.os-ios .row {
+  min-height: 64px;
+  padding: 12px 20px;
+}
+.os-ios .row + .row {
+  border-top: 0;
+}
+.os-ios .row + .row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 78px;
+  right: 20px;
+  height: 0.5px;
+  background: var(--sep);
+}
+.os-ios a.row:hover {
+  background: transparent;
+}
+.os-ios a.row:active {
+  background: var(--fill);
+}
+.os-ios .row .chev {
+  color: var(--label2);
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.6;
+}
+.os-ios .m-card {
+  border-radius: 24px;
+  padding: 18px;
+}
+.os-ios .btn {
+  border-radius: 999px;
+  font-size: 17px;
+  font-weight: 600;
+}
+.os-ios .btn-lg {
+  height: 52px;
+}
+.os-ios .btn-sm {
+  height: 32px;
+  font-size: 15px;
+  padding: 0 14px;
+}
+.os-ios .btn:active:not([disabled]) {
+  transform: scale(0.97);
+}
+.os-ios .btn-ghost,
+.os-ios .btn-secondary {
+  background: var(--fill);
+  border: 0;
+  color: var(--text);
+}
+.os-ios .btn-ghost:hover,
+.os-ios .btn-secondary:hover {
+  background: var(--fill);
+}
+.os-ios .btn-danger-quiet {
+  background: var(--fill);
+  border: 0;
+  color: var(--ios-red);
+}
+.os-ios .btn-google {
+  border-radius: 999px;
+}
+.os-ios .seg {
+  background: var(--fill);
+  border-radius: 999px;
+  padding: 2px;
+}
+.os-ios .seg button {
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--text);
+}
+.os-ios .seg button[aria-pressed="true"] {
+  background: var(--m-surface);
+  box-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.12),
+    0 0 0 0.5px rgba(0, 0, 0, 0.04);
+}
+.os-ios .stepper {
+  background: var(--fill);
+  border: 0;
+  border-radius: 999px;
+  padding: 0;
+  gap: 0;
+}
+.os-ios .stepper button {
+  width: 50px;
+  height: 36px;
+  color: var(--text);
+  border-radius: 999px 0 0 999px;
+}
+.os-ios .stepper button:last-child {
+  border-radius: 0 999px 999px 0;
+  box-shadow: inset 0.5px 0 0 var(--sep);
+}
+.os-ios .stepper button:hover:not([disabled]) {
+  background: transparent;
+}
+.os-ios .selbar {
+  left: 12px;
+  right: 12px;
+  bottom: calc(12px + var(--hb) + env(safe-area-inset-bottom));
+  border-radius: 32px;
+  padding: 16px;
+  background: var(--m-surface);
+}
+.os-ios .summary {
+  background: var(--m-surface);
+  border-radius: 20px;
+}
+.os-ios .sheet {
+  left: 8px;
+  right: 8px;
+  bottom: calc(8px + env(safe-area-inset-bottom));
+  border-radius: 38px;
+  background: color-mix(in srgb, var(--m-bg) 92%, transparent);
+  padding: 8px 20px 20px;
+}
+.os-ios .grabber {
+  width: 36px;
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(120, 120, 128, 0.4);
+}
+.os-ios .label {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--label2);
+  padding-left: 16px;
+}
+.os-ios .input,
+.os-ios .textarea {
+  border: 0;
+  background: var(--m-surface);
+  border-radius: 14px;
+  font-size: 17px;
+  padding: 11px 16px;
+}
+.os-ios .chip {
+  border: 0;
+  background: var(--fill);
+  font-size: 15px;
+}
+.os-ios .chip[aria-pressed="true"] {
+  background: rgba(255, 59, 48, 0.14);
+  color: var(--ios-red);
+}
+.os-ios .dialog {
+  width: min(300px, calc(100% - 48px));
+  padding: 22px 20px 18px;
+  gap: 8px;
+  border-radius: 34px;
+  background: color-mix(in srgb, var(--m-surface) 88%, transparent);
+}
+.os-ios .dialog h2 {
+  font-size: 17px;
+  font-weight: 600;
+}
+.os-ios .dialog p {
+  font-size: 15px;
+  color: var(--text);
+  line-height: 1.4;
+}
+.os-ios .dialog .field .label {
+  display: none;
+}
+.os-ios .dialog .textarea {
+  background: var(--fill);
+  font-size: 15px;
+  min-height: 64px;
+  padding: 10px 14px;
+}
+.os-ios .dialog .row-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 12px;
+}
+.os-ios .dialog .row-actions .btn {
+  height: 48px;
+  font-weight: 600;
+}
+.os-ios .dialog .row-actions .btn-danger {
+  background: var(--fill);
+  color: var(--ios-red);
+}
+.os-ios .toast {
+  color: var(--text);
+  border-radius: 999px;
+  font-weight: 600;
+}

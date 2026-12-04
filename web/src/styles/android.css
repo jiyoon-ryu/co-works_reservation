@@ -1,0 +1,361 @@
+/* ---------- mobile: Android 17 (Material 3 Expressive) ---------- */
+#app.os-android {
+  --m-bg: #f3f3f5;
+  --m-surface: #fff;
+  --item: #fff;
+  --cont: #ebebee;
+  --cont-high: #e4e4e8;
+  --cont-highest: #dedee3;
+  --outline: #79747e;
+  --outline-v: #cac8cf;
+  --on-var: #49464f;
+  --sec-cont: #f6dde0;
+  --on-sec-cont: #3b0810;
+  --tint: #9b1c31;
+  --on-tint: #fff;
+  --m-slot: #fff;
+  --m-sel: #f6dde0;
+  --nav: 64px;
+  --tab-space: 96px;
+  --bar-space: 190px;
+  font-size: 16px;
+  letter-spacing: 0;
+}
+@media (prefers-color-scheme: dark) {
+  #app.os-android {
+    --m-bg: #121214;
+    --m-surface: #1d1d20;
+    --item: #1d1d20;
+    --cont: #232326;
+    --cont-high: #2b2b2f;
+    --cont-highest: #36363a;
+    --outline: #938f99;
+    --outline-v: #49464f;
+    --on-var: #cac8cf;
+    --sec-cont: #733336;
+    --on-sec-cont: #ffdad8;
+    --tint: #ffb3b5;
+    --on-tint: #561d22;
+    --m-slot: #271d1d;
+    --m-sel: #5d3f3e;
+  }
+}
+.os-android .m-top {
+  min-height: 64px;
+  padding: 0 4px;
+  background: var(--m-bg);
+}
+.os-android .m-top.large {
+  min-height: 76px;
+  padding: 8px 8px 8px 20px;
+}
+.os-android .m-top.large h1 {
+  font-size: 30px;
+  line-height: 38px;
+  font-weight: 500;
+}
+.os-android .m-top.sub h1 {
+  font-size: 22px;
+  font-weight: 500;
+  padding-left: 4px;
+}
+.os-android .gbtn,
+.os-android .ggroup a {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  color: var(--text);
+  transition: background-color 0.15s;
+}
+.os-android :is(.gbtn, .ggroup a):hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+.os-android :is(.gbtn, .ggroup a):active {
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+}
+.os-android :is(.gbtn, .ggroup) .icon {
+  width: 24px;
+  height: 24px;
+}
+.os-android .wstrip a {
+  border-radius: 16px;
+}
+.os-android .wstrip a[aria-current="date"] {
+  color: var(--on-sec-cont);
+}
+.os-android .tabbar {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(72px + var(--hb) + env(safe-area-inset-bottom));
+  padding-bottom: calc(var(--hb) + env(safe-area-inset-bottom));
+  background: var(--cont);
+}
+.os-android .tabbar a {
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--on-var);
+}
+.os-android .tabbar .ind {
+  width: 56px;
+  height: 32px;
+  border-radius: 16px;
+  transition: background-color 0.2s;
+}
+.os-android .tabbar a[aria-current="page"] {
+  color: var(--tint);
+  font-weight: 600;
+}
+.os-android .tabbar a[aria-current="page"] .ind {
+  background: var(--sec-cont);
+  color: var(--on-sec-cont);
+}
+.os-android .tabbar .icon {
+  width: 24px;
+  height: 24px;
+}
+.os-android .section-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--tint);
+  margin: 0 0 8px 16px;
+}
+.os-android .list {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.os-android .list > .row {
+  background: var(--item);
+  border-radius: 4px;
+}
+.os-android .list > .row:first-child {
+  border-top-left-radius: 24px;
+  border-top-right-radius: 24px;
+}
+.os-android .list > .row:last-child {
+  border-bottom-left-radius: 24px;
+  border-bottom-right-radius: 24px;
+}
+.os-android .row + .row {
+  border-top: 0;
+}
+.os-android a.row:hover {
+  background: color-mix(in srgb, var(--text) 5%, var(--item));
+}
+.os-android a.row:active {
+  background: color-mix(in srgb, var(--text) 10%, var(--item));
+}
+.os-android .row .chev {
+  display: none;
+}
+.os-android .m-card {
+  background: var(--item);
+  border-radius: 28px;
+  padding: 18px;
+}
+.os-android .btn {
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 500;
+  transition:
+    border-radius 0.2s,
+    background-color 0.15s;
+}
+.os-android .btn:active:not([disabled]) {
+  border-radius: 14px;
+}
+.os-android .btn-lg {
+  height: 56px;
+  font-size: 16px;
+}
+.os-android .btn-ghost {
+  color: var(--tint);
+}
+.os-android .btn-ghost:hover {
+  background: color-mix(in srgb, var(--tint) 8%, transparent);
+}
+.os-android .btn-secondary,
+.os-android .btn-danger-quiet {
+  background: transparent;
+  border-color: var(--outline-v);
+}
+.os-android .btn-google {
+  height: 56px;
+  border-radius: 999px;
+  background: var(--item);
+  border-color: var(--outline-v);
+}
+.os-android .seg {
+  background: transparent;
+  padding: 0;
+  gap: 2px;
+  border-radius: 0;
+}
+.os-android .seg button {
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 8px;
+  background: var(--cont-high);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+  transition:
+    border-radius 0.2s,
+    background-color 0.2s;
+}
+.os-android .seg button:first-child {
+  border-radius: 999px 8px 8px 999px;
+}
+.os-android .seg button:last-child {
+  border-radius: 8px 999px 999px 8px;
+}
+.os-android .seg button[aria-pressed="true"] {
+  background: var(--tint);
+  color: var(--on-tint);
+  border-radius: 999px;
+  box-shadow: none;
+}
+.os-android .stepper {
+  border: 0;
+  background: transparent;
+  gap: 8px;
+  padding: 0;
+}
+.os-android .stepper button {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--sec-cont);
+  color: var(--on-sec-cont);
+  transition: border-radius 0.2s;
+}
+.os-android .stepper button:hover:not([disabled]) {
+  background: var(--sec-cont);
+}
+.os-android .stepper button:active:not([disabled]) {
+  border-radius: 14px;
+}
+.os-android .selbar {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--cont);
+  border-radius: 28px 28px 0 0;
+  padding: 16px 16px calc(16px + var(--hb) + env(safe-area-inset-bottom));
+}
+.os-android .summary {
+  background: var(--cont-high);
+  border-radius: 20px;
+}
+.os-android .sheet {
+  background: var(--cont);
+  border-radius: 28px 28px 0 0;
+  padding-bottom: calc(20px + var(--hb) + env(safe-area-inset-bottom));
+}
+.os-android .grabber {
+  width: 32px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--on-var);
+  opacity: 0.4;
+  margin-top: 10px;
+}
+.os-android .field {
+  position: relative;
+}
+.os-android .field .label {
+  position: absolute;
+  top: 8px;
+  left: 16px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--on-var);
+  z-index: 1;
+  pointer-events: none;
+}
+.os-android .input,
+.os-android .textarea {
+  background: var(--cont-highest);
+  border: 0;
+  border-bottom: 1px solid var(--on-var);
+  border-radius: 4px 4px 0 0;
+  padding: 26px 16px 8px;
+  font-size: 16px;
+}
+.os-android .input {
+  height: 56px;
+}
+.os-android .input:focus,
+.os-android .textarea:focus {
+  outline: none;
+  border-bottom: 2px solid var(--text);
+  padding-bottom: 7px;
+}
+.os-android .field:focus-within .label {
+  color: var(--tint);
+}
+.os-android .chip {
+  border-radius: 8px;
+  height: 40px;
+  border-color: var(--outline-v);
+  background: transparent;
+  font-weight: 500;
+}
+.os-android .chip[aria-pressed="true"] {
+  background: var(--sec-cont);
+  color: var(--on-sec-cont);
+  border-color: transparent;
+}
+.os-android .dialog {
+  background: var(--cont-high);
+  border-radius: 28px;
+  padding: 24px;
+  gap: 16px;
+  width: min(312px, calc(100% - 48px));
+}
+.os-android .dialog h2 {
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 32px;
+}
+.os-android .dialog p {
+  font-size: 14px;
+  color: var(--on-var);
+}
+.os-android .dialog .row-actions {
+  gap: 8px;
+  margin-top: 8px;
+}
+.os-android .dialog .row-actions .btn {
+  background: transparent;
+  border: 0;
+  color: var(--tint);
+  padding: 0 12px;
+}
+.os-android .dialog .row-actions .btn:hover {
+  background: color-mix(in srgb, var(--tint) 8%, transparent);
+}
+.os-android .dialog .row-actions .btn-danger {
+  color: var(--danger);
+}
+.os-android .toast {
+  left: 16px;
+  right: 16px;
+  transform: none;
+  border-radius: 8px;
+  background: #322f35;
+  color: #f5eff7;
+  font-weight: 400;
+  justify-content: flex-start;
+  padding: 14px 16px;
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.2);
+}
+.os-android .toast .icon {
+  display: none;
+}
