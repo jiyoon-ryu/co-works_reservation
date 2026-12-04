@@ -105,7 +105,7 @@
 .os-ios .tabbar {
   left: 50%;
   transform: translateX(-50%);
-  grid-template-columns: repeat(var(--tabs, 3), 116px);
+  grid-template-columns: repeat(var(--tabs, 2), 116px);
   bottom: calc(10px + var(--hb) + env(safe-area-inset-bottom));
   height: 62px;
   border-radius: 999px;

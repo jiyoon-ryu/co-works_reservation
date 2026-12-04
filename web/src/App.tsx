@@ -3,7 +3,10 @@ import { useSession } from "./auth/session";
 import { DesktopHome } from "./desktop/HomePage";
 import { DesktopMy } from "./desktop/MyPage";
 import { DesktopShell } from "./desktop/Shell";
-import { useLayout } from "./hooks/env";
+import { detectOs, useLayout } from "./hooks/env";
+import { MobileDay } from "./mobile/DayPage";
+import { MobileHome } from "./mobile/HomePage";
+import { MobileAdminNotice, MobileDone, MobileMy, MobileMyDetail } from "./mobile/pages";
 import { LoginPage } from "./ui/LoginPage";
 
 const DesktopRoutes = () => (
@@ -17,16 +20,41 @@ const DesktopRoutes = () => (
   </Routes>
 );
 
+const MobileRoutes = () => (
+  <Routes>
+    <Route index element={<MobileHome />} />
+    <Route path="day/:date" element={<MobileDay />} />
+    <Route path="done" element={<MobileDone />} />
+    <Route path="my" element={<MobileMy />} />
+    <Route path="my/:id" element={<MobileMyDetail />} />
+    <Route path="admin/*" element={<MobileAdminNotice />} />
+    <Route path="*" element={<Navigate to="/" replace />} />
+  </Routes>
+);
+
 export const App = () => {
   const { session } = useSession();
   const layout = useLayout();
+  const mobileClass = `m os-${detectOs()}`;
   switch (session.kind) {
     case "loading":
       return null;
     case "signedOut":
-      return <LoginPage />;
+      return (
+        <div id="app" className={layout === "mobile" ? mobileClass : undefined}>
+          <LoginPage />
+        </div>
+      );
     case "signedIn":
-      return <div id="app">{layout === "desktop" ? <DesktopRoutes /> : <DesktopRoutes />}</div>;
+      return layout === "desktop" ? (
+        <div id="app">
+          <DesktopRoutes />
+        </div>
+      ) : (
+        <div id="app" className={mobileClass}>
+          <MobileRoutes />
+        </div>
+      );
     default: {
       const unreachable: never = session;
       return unreachable;

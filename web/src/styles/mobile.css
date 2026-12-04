@@ -69,7 +69,7 @@
   position: fixed;
   z-index: 10;
   display: grid;
-  grid-template-columns: repeat(var(--tabs, 3), 1fr);
+  grid-template-columns: repeat(var(--tabs, 2), 1fr);
 }
 .tabbar a {
   display: flex;

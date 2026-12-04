@@ -1,9 +1,7 @@
 import { NavLink, Outlet } from "react-router";
-import { useSession, useSignedIn } from "../auth/session";
+import { roleLabel, useSession, useSignedIn } from "../auth/session";
 import { Avatar } from "../ui/Avatar";
 import { Icon } from "../ui/Icon";
-
-const ROLE_LABEL = { admin: "관리자", super: "슈퍼 관리자" } as const;
 
 export const DesktopShell = () => {
   const { me, role } = useSignedIn();
@@ -29,7 +27,7 @@ export const DesktopShell = () => {
         </nav>
         <div className="spacer" />
         <div className="user">
-          {role !== "user" && <span className={`role ${role}`}>{ROLE_LABEL[role]}</span>}
+          {role !== "user" && <span className={`role ${role}`}>{roleLabel(role)}</span>}
           <Avatar name={me.name} photoURL={me.photoURL} />
           {me.email}
           <button

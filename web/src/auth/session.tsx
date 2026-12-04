@@ -11,6 +11,8 @@ import { watchIsAdmin, watchSuperEmail } from "../data/admins";
 import { auth, usingEmulators } from "../lib/firebase";
 
 export type Role = "user" | "admin" | "super";
+export const roleLabel = (role: Exclude<Role, "user">): string =>
+  role === "super" ? "슈퍼 관리자" : "관리자";
 export type Me = {
   readonly uid: string;
   readonly email: string;
