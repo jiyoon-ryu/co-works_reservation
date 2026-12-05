@@ -89,6 +89,21 @@ const book = (db: Db, uid: string, id: string, r: Range, skip: readonly number[]
   return batch.commit();
 };
 
+describe("기존 사이트 컨렉션", () => {
+  test("로그인하지 않은 사람도 학교 계정도 읽거나 쓸 수 없다", async () => {
+    await env.withSecurityRulesDisabled((ctx) =>
+      ctx.firestore().doc("reservations/r1").set({ name: "김민수", passwordHash: "x" }),
+    );
+    const anon = env.unauthenticatedContext().firestore();
+    for (const db of [anon, ku("minsu"), ku("boss", SUPER)]) {
+      await assertFails(db.doc("reservations/r1").get());
+      await assertFails(db.doc("reservations/r1").delete());
+      await assertFails(db.doc("reservationSlots/2026-12-05_10").set({ reservationId: "r1" }));
+      await assertFails(db.collection("cancellationLogs").get());
+    }
+  });
+});
+
 describe("예약 만들기", () => {
   test("학교 계정이 아니면 예약 목록을 읽을 수 없다", async () => {
     const outsider = env.authenticatedContext("x", { email: "x@gmail.com", email_verified: true });

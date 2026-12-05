@@ -2,31 +2,19 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isAdmin() {
-      return request.auth != null &&
-        request.auth.token.email in [
-          'jiyoon01746@gmail.com',
-          'kusis.midnight@gmail.com'
-        ];
+    // 기존 사이트의 컨렉션(실명·학번·이메일·비밀번호 해시)은 전환 뒤 아무도 읽거나 쓰지 못한다.
+    // 이 규칙을 배포하는 순간 기존 사이트는 멈추므로 README의 전환 순서를 따른다. 이관 스크립트는 Admin SDK라 규칙과 무관하다.
+    match /reservations/{id} {
+      allow read, write: if false;
     }
-
-    match /reservations/{reservationId} {
-      allow read, create, delete: if true;
-      allow update: if isAdmin();
+    match /reservationSlots/{id} {
+      allow read, write: if false;
     }
-
-    match /reservationSlots/{slotId} {
-      allow read, create, delete: if true;
-      allow update: if false;
-    }
-
-    match /cancellationLogs/{logId} {
-      allow create, read: if isAdmin();
-      allow update, delete: if false;
+    match /cancellationLogs/{id} {
+      allow read, write: if false;
     }
 
     // ===== 새 앱(web/) =====
-    // 위는 main에 배포된 기존 서비스 규칙이다. 전환 전까지 두 앱이 같은 프로젝트를 쓰므로 서로 다른 컨렉션만 쓴다.
     // 시간은 30분 칸 번호(0 = 00:00, 47 = 23:30, 48 = 24:00), 기준 시간대는 한국(UTC+9)이다.
 
     function kuUser() {

@@ -236,10 +236,10 @@ PR을 열면 GitHub Actions가 위 세 가지를 돌리고 미리보기 채널�
 
 1. Firebase 콘솔 → Authentication에서 **Google** 로그인을 켜고, 승인된 도메인에 배포 주소가 있는지 확인합니다.
 2. GitHub 저장소 Variables에 메일 변수를 넣습니다(위 표).
-3. 보안 규칙을 배포합니다: `firebase deploy --only firestore:rules`. 기존 규칙을 그대로 포함하고 있어 지금 서비스에는 영향이 없습니다.
-4. Firestore 콘솔에서 첫 슈퍼 관리자를 직접 만듭니다. `meta/roles` 문서에 `superEmail: "이름@korea.ac.kr"`, `admins/이름@korea.ac.kr` 문서에 `name`, `grantedBy: "console"`, `grantedAt`(timestamp)을 넣습니다. 이후 관리자 추가는 앱의 권한 관리에서 합니다.
-5. PR 미리보기 주소에서 로그인·예약·취소·관리자 화면을 한 번씩 확인합니다.
-6. 기존 예약 접수를 멈춘 뒤(공지), 앞으로 남은 기존 예약을 옮깁니다. 서비스 계정 키를 `GOOGLE_APPLICATION_CREDENTIALS`로 지정하고 `cd web && bun scripts/migrate-legacy.ts`로 미리 본 뒤 `--apply`를 붙여 실행합니다. 새 예약과 겹치는 건은 건너뛰고 알려 주니 관리자가 조율합니다.
+3. Firestore 콘솔에서 첫 슈퍼 관리자를 직접 만듭니다. `meta/roles` 문서에 `superEmail: "이름@korea.ac.kr"`, `admins/이름@korea.ac.kr` 문서에 `name`, `grantedBy: "console"`, `grantedAt`(timestamp)을 넣습니다. 이후 관리자 추가는 앱의 권한 관리에서 합니다.
+4. 기존 예약 접수를 멈춘 뒤(공지), 앞으로 남은 기존 예약을 옮깁니다. 서비스 계정 키를 `GOOGLE_APPLICATION_CREDENTIALS`로 지정하고 `cd web && bun scripts/migrate-legacy.ts`로 미리 본 뒤 `--apply`를 붙여 실행합니다. 새 예약과 겹치는 건은 건너뛰고 알려 주니 관리자가 조율합니다.
+5. 보안 규칙을 배포합니다: `firebase deploy --only firestore:rules`. 이 규칙은 기존 컨렉션(실명·학번·이메일이 누구에게나 열려 있던 `reservations` 등)을 잠가서, **배포하는 순간 기존 사이트는 더 이상 동작하지 않습니다**. 그래서 4번 뒤에 합니다. 문제가 생기면 `git checkout origin/main -- firestore.rules && firebase deploy --only firestore:rules`로 되돌리면 기존 사이트가 다시 동작합니다.
+6. PR 미리보기 주소에서 로그인·예약·취소·관리자 화면을 한 번씩 확인합니다.
 7. 캘린더를 쓸 거라면 아래 "캘린더 동기화 설정"대로 새 캘린더 Apps Script를 배포하고, GitHub 변수에 `VITE_CALENDAR_SYNC=true`와 캘린더 변수를 넣습니다. 기존 사이트의 캘린더 스크립트는 저장소에 소스가 없어 이 스크립트로 바꿉니다.
 8. PR을 main에 합칩니다.
 
