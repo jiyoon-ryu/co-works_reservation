@@ -1,5 +1,6 @@
 import { FirebaseError } from "firebase/app";
 import { useState } from "react";
+import { useSignedIn } from "../auth/session";
 import { revokeAdmin, transferSuper } from "../data/admins";
 import type { AdminEntry } from "../data/schemas";
 import { firebaseMessage } from "../hooks/useSubmitBooking";
@@ -26,6 +27,7 @@ const useRun = (onClose: () => void) => {
 };
 
 export const RevokeDialog = ({ target, onClose }: Props) => {
+  const { me } = useSignedIn();
   const { busy, run } = useRun(onClose);
   return (
     <Dialog
@@ -42,7 +44,7 @@ export const RevokeDialog = ({ target, onClose }: Props) => {
             disabled={busy}
             onClick={() =>
               void run(
-                () => revokeAdmin(target.email),
+                () => revokeAdmin(target.email, me.email),
                 `${target.name}님의 관리자 권한을 해제했어요`,
               )
             }
@@ -61,6 +63,7 @@ export const RevokeDialog = ({ target, onClose }: Props) => {
 };
 
 export const TransferDialog = ({ target, onClose }: Props) => {
+  const { me } = useSignedIn();
   const { busy, run } = useRun(onClose);
   const [typed, setTyped] = useState("");
   const matches = typed.trim().toLowerCase() === target.email;
@@ -79,7 +82,7 @@ export const TransferDialog = ({ target, onClose }: Props) => {
             disabled={busy || !matches}
             onClick={() =>
               void run(
-                () => transferSuper(target.email),
+                () => transferSuper(target.email, me.email),
                 `${target.name}님이 새 슈퍼 관리자가 됐어요`,
               )
             }

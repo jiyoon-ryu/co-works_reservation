@@ -402,10 +402,37 @@ describe("예약자 정보", () => {
 
 describe("권한", () => {
   const superDb = (): Db => ku("boss", SUPER);
-  const grant = (db: Db, grantedBy: string, email: string) =>
-    db.doc(`admins/${email}`).set({ name: "새 관리자", grantedBy, grantedAt: now() });
+  type Action = "grant" | "revoke" | "transfer";
+  let logSeq = 0;
+  const withLog = (
+    db: Db,
+    by: string,
+    action: Action,
+    target: string,
+    change: (b: firebase.firestore.WriteBatch, lastLog: string) => void,
+  ) => {
+    const batch = db.batch();
+    const id = `log${++logSeq}`;
+    batch.set(db.doc(`roleLogs/${id}`), { action, target, by, at: now() });
+    change(batch, id);
+    return batch.commit();
+  };
+  const touchRoles = (b: firebase.firestore.WriteBatch, db: Db, lastLog: string) =>
+    b.update(db.doc("meta/roles"), { lastLog, updatedAt: now() });
+  const grant = (db: Db, by: string, email: string) =>
+    withLog(db, by, "grant", email, (b, id) => {
+      b.set(db.doc(`admins/${email}`), { name: "새 관리자", grantedBy: by, grantedAt: now() });
+      touchRoles(b, db, id);
+    });
+  const revoke = (db: Db, by: string, email: string) =>
+    withLog(db, by, "revoke", email, (b, id) => {
+      b.delete(db.doc(`admins/${email}`));
+      touchRoles(b, db, id);
+    });
   const handTo = (db: Db, email: string) =>
-    db.doc("meta/roles").update({ superEmail: email, updatedAt: now() });
+    withLog(db, SUPER, "transfer", email, (b, id) =>
+      b.update(db.doc("meta/roles"), { superEmail: email, lastLog: id, updatedAt: now() }),
+    );
 
   test("일반 학생은 자기 관리자 여부만 확인할 수 있다", async () => {
     await assertSucceeds(ku("jiho").doc("admins/jiho@korea.ac.kr").get());
@@ -425,7 +452,59 @@ describe("권한", () => {
   });
 
   test("슈퍼 관리자는 자기 자신을 해제할 수 없다", async () => {
-    await assertFails(superDb().doc(`admins/${SUPER}`).delete());
+    await assertFails(revoke(superDb(), SUPER, SUPER));
+  });
+
+  test("슈퍼 관리자는 기록을 남기며 관리자를 해제할 수 있다", async () => {
+    await assertSucceeds(revoke(superDb(), SUPER, ADMIN));
+  });
+
+  test("기록 없이는 관리자를 추가·해제하거나 슈퍼 관리자를 넘길 수 없다", async () => {
+    const db = superDb();
+    await assertFails(
+      db
+        .doc("admins/jiho@korea.ac.kr")
+        .set({ name: "새 관리자", grantedBy: SUPER, grantedAt: now() }),
+    );
+    await assertFails(db.doc(`admins/${ADMIN}`).delete());
+    await assertFails(db.doc("meta/roles").update({ superEmail: ADMIN, updatedAt: now() }));
+  });
+
+  test("실제 변경과 다른 기록은 남길 수 없다", async () => {
+    const db = superDb();
+    await assertFails(
+      withLog(db, SUPER, "grant", "jiho@korea.ac.kr", (b, id) => {
+        b.set(db.doc("admins/minsu@korea.ac.kr"), {
+          name: "새 관리자",
+          grantedBy: SUPER,
+          grantedAt: now(),
+        });
+        touchRoles(b, db, id);
+      }),
+    );
+    await assertFails(withLog(db, SUPER, "revoke", ADMIN, (b, id) => touchRoles(b, db, id)));
+    await assertFails(withLog(db, SUPER, "grant", "jiho@korea.ac.kr", () => undefined));
+  });
+
+  test("예전 기록을 다시 가리켜 권한을 바꿀 수 없다", async () => {
+    await grant(superDb(), SUPER, "jiho@korea.ac.kr");
+    await env.withSecurityRulesDisabled((ctx) =>
+      ctx.firestore().doc("meta/roles").update({ lastLog: "none" }),
+    );
+    const db = superDb();
+    const batch = db.batch();
+    batch.delete(db.doc("admins/jiho@korea.ac.kr"));
+    batch.update(db.doc("meta/roles"), { lastLog: `log${logSeq}`, updatedAt: now() });
+    await assertFails(batch.commit());
+  });
+
+  test("권한 변경 기록은 관리자만 보고, 아무도 고치거나 지울 수 없다", async () => {
+    await grant(superDb(), SUPER, "jiho@korea.ac.kr");
+    const id = `roleLogs/log${logSeq}`;
+    await assertSucceeds(ku("helper", ADMIN).doc(id).get());
+    await assertFails(ku("minsu").doc(id).get());
+    await assertFails(superDb().doc(id).update({ target: "x@korea.ac.kr" }));
+    await assertFails(superDb().doc(id).delete());
   });
 
   test("관리자가 아닌 사람에게는 슈퍼 관리자를 넘길 수 없다", async () => {
@@ -438,7 +517,7 @@ describe("권한", () => {
 
   test("넘긴 뒤에는 이전 슈퍼 관리자가 권한을 바꿀 수 없다", async () => {
     await handTo(superDb(), ADMIN);
-    await assertFails(superDb().doc(`admins/${ADMIN}`).delete());
+    await assertFails(revoke(superDb(), SUPER, ADMIN));
   });
 
   test("취소 기록은 고칠 수 없다", async () => {

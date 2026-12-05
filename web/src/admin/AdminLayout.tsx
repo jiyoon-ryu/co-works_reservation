@@ -19,7 +19,7 @@ export const useAdminData = (): AdminData => useOutletContext<AdminData>();
 
 const SECTIONS: readonly (readonly [string, string, IconName])[] = [
   ["", "예약 관리", "cal"],
-  ["logs", "취소 기록", "text"],
+  ["logs", "기록", "text"],
   ["roles", "권한 관리", "shield"],
   ["handover", "인수인계", "list"],
 ];

@@ -196,6 +196,26 @@ service cloud.firestore {
         && request.resource.data.studentId.matches('^[0-9]{10}$');
     }
 
+    // 권한 변경(추가·해제·슈퍼 관리자 넘기기)은 같은 요청에서 roleLogs에 기록을 남기고
+    // meta/roles.lastLog를 그 기록으로 바꿔야 한다. 기록 없는 변경도, 변경 없는 기록도 만들 수 없다.
+    function rolesPath() { return /databases/$(database)/documents/meta/roles; }
+    function adminPath(email) { return /databases/$(database)/documents/admins/$(email); }
+    function newRoleLog(action, target) {
+      let roles = getAfter(rolesPath()).data;
+      let log = getAfter(/databases/$(database)/documents/roleLogs/$(roles.lastLog)).data;
+      return roles.lastLog != get(rolesPath()).data.get('lastLog', '')
+        && log.action == action && log.target == target
+        && log.by == myEmail() && log.at == request.time;
+    }
+    // 슈퍼 관리자는 그대로이고, 새 기록대로 관리자가 실제로 추가되거나 해제됐다.
+    function adminChangeLogged() {
+      let log = getAfter(/databases/$(database)/documents/roleLogs/$(request.resource.data.lastLog)).data;
+      let before = exists(adminPath(log.target));
+      let after = existsAfter(adminPath(log.target));
+      return newRoleLog(log.action, log.target)
+        && ((log.action == 'grant' && !before && after) || (log.action == 'revoke' && before && !after));
+    }
+
     // 관리자 목록. 문서 ID는 소문자 이메일이고, 슈퍼 관리자는 meta/roles.superEmail 한 명이다.
     match /admins/{email} {
       allow read: if isStaff() || (kuUser() && email == myEmail());
@@ -204,18 +224,34 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['name', 'grantedBy', 'grantedAt'])
         && request.resource.data.name is string && request.resource.data.name.size() <= 40
         && request.resource.data.grantedBy == myEmail()
-        && request.resource.data.grantedAt == request.time;
-      allow delete: if isSuper() && email != myEmail();
+        && request.resource.data.grantedAt == request.time
+        && newRoleLog('grant', email);
+      allow delete: if isSuper() && email != myEmail() && newRoleLog('revoke', email);
     }
 
     match /meta/roles {
       allow read: if isStaff();
-      // 슈퍼 관리자 넘기기: 이미 관리자인 사람에게만. 넘긴 사람은 admins에 남아 관리자가 된다.
+      // 슈퍼 관리자 넘기기는 이미 관리자인 사람에게만. 넘긴 사람은 admins에 남아 관리자가 된다.
+      // 추가·해제는 superEmail은 그대로 두고 lastLog만 바꾼다.
       allow update: if isSuper()
-        && request.resource.data.keys().hasOnly(['superEmail', 'updatedAt'])
-        && request.resource.data.superEmail != resource.data.superEmail
-        && exists(/databases/$(database)/documents/admins/$(request.resource.data.superEmail))
-        && request.resource.data.updatedAt == request.time;
+        && request.resource.data.keys().hasOnly(['superEmail', 'updatedAt', 'lastLog'])
+        && request.resource.data.updatedAt == request.time
+        && ((request.resource.data.superEmail != resource.data.superEmail
+            && exists(adminPath(request.resource.data.superEmail))
+            && newRoleLog('transfer', request.resource.data.superEmail))
+          || (request.resource.data.superEmail == resource.data.superEmail && adminChangeLogged()));
+    }
+
+    match /roleLogs/{id} {
+      allow read: if isStaff();
+      allow create: if isSuper()
+        && request.resource.data.keys().hasOnly(['action', 'target', 'by', 'at'])
+        && request.resource.data.action in ['grant', 'revoke', 'transfer']
+        && request.resource.data.target is string
+        && request.resource.data.by == myEmail()
+        && request.resource.data.at == request.time
+        && getAfter(rolesPath()).data.lastLog == id;
+      allow update, delete: if false;
     }
 
     match /meta/handover {

@@ -39,10 +39,18 @@ export const cancelLogSchema = z.object({
   at: stamp.nullable(),
 });
 
+export const roleLogSchema = z.object({
+  action: z.enum(["grant", "revoke", "transfer"]),
+  target: z.string(),
+  by: z.string(),
+  at: stamp.nullable(),
+});
+
 export type { Booking } from "../domain/day";
 export type BookingDetails = z.infer<typeof detailsSchema> & { readonly id: string };
 export type AdminEntry = z.infer<typeof adminSchema> & { readonly email: string };
 export type CancelLog = z.infer<typeof cancelLogSchema> & { readonly id: string };
+export type RoleLog = z.infer<typeof roleLogSchema> & { readonly id: string };
 
 /** Firestore 문서를 스키마로 읽는다. 모양이 다른 문서는 목록에서 빼고 콘솔에 남긴다. */
 export const parseDocs = <T extends z.ZodType>(
