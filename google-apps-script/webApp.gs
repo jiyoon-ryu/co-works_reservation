@@ -1,0 +1,338 @@
+// Google Apps Script(script.google.com)에 그대로 붙여넣는 코드입니다.
+// 리뉴얼 앱의 메일 발송과 구글 캘린더 동기화를 함께 맡습니다. 설정은 README의 "Apps Script 설정"을 보세요.
+//
+// 브라우저는 시크릿 대신 Firebase 로그인 토큰을 보냅니다. 이 스크립트는 토큰으로 요청자를 확인하고,
+// 메일 받는 사람과 내용은 요청 본문이 아니라 그 사람 권한으로 Firestore에서 직접 읽습니다.
+// 그래서 누가 주소를 알아내도 남에게 임의의 메일을 보내거나 캘린더를 마음대로 바꿀 수 없습니다.
+//
+// 스크립트 속성(프로젝트 설정 → 스크립트 속성):
+// - FIREBASE_API_KEY: 웹 앱의 Firebase apiKey (web/src/lib/firebase.ts, 공개 값)
+// - FIREBASE_PROJECT_ID: co-works-reservation-system
+// - CALENDAR_ID: (선택) 일정을 넣을 캘린더 ID. 비우면 캘린더 동기화를 건너뜁니다.
+
+const KU_EMAIL = /^[a-z0-9._%+-]+@korea[.]ac[.]kr$/;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const RANGES = /^\d{2}:\d{2}–\d{2}:\d{2}(, \d{2}:\d{2}–\d{2}:\d{2})*$/;
+const STUDENT_ID = /^\d{10}$/;
+
+// 한 사람이 10분 동안 보낼 수 있는 요청 수. Gmail 하루 발송 한도를 지키기 위한 장치입니다.
+const RATE_LIMIT = 30;
+const RATE_WINDOW_SECONDS = 600;
+// 확정·강제 취소 메일은 방금 생긴 예약·기록에만 한 번 보냅니다.
+const FRESH_MS = 10 * 60 * 1000;
+
+const TAG = "coworksBookingId";
+const TITLE_PREFIX = "[코웍스]";
+// 이전 스크립트가 만든 일정의 제목 앞부분. 그날을 맞출 때 새 일정으로 바꿔 끼웁니다.
+// 전환 전에 캘린더에서 기존 일정 제목을 보고 다르면 고쳐 주세요.
+const LEGACY_TITLE_PREFIXES = ["[CO-WORKS]"];
+
+function doPost(e) {
+  try {
+    const data = JSON.parse(e.postData.contents);
+    const user = verifyUser(data.idToken);
+    if (!user) return jsonResponse({ ok: false, message: "Unauthorized" });
+    if (!withinRateLimit(user.uid)) return jsonResponse({ ok: false, message: "Too many requests" });
+
+    const ctx = { token: data.idToken, user: user };
+    switch (data.type) {
+      case "booking_confirmed":
+        return jsonResponse(sendBookingConfirmed(ctx, data));
+      case "booking_cancelled":
+        return jsonResponse(sendBookingCancelled(ctx, data));
+      case "booking_force_cancelled":
+        return jsonResponse(sendForceCancelled(ctx, data));
+      case "calendar_sync":
+        return jsonResponse(syncCalendar(ctx, data));
+      default:
+        return jsonResponse({ ok: false, message: "Unknown type: " + data.type });
+    }
+  } catch (error) {
+    return jsonResponse({ ok: false, message: String(error) });
+  }
+}
+
+function jsonResponse(body) {
+  return ContentService
+    .createTextOutput(JSON.stringify(body))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function prop(name) {
+  const value = PropertiesService.getScriptProperties().getProperty(name);
+  if (!value) throw new Error("스크립트 속성 " + name + "이 비어 있습니다.");
+  return value;
+}
+
+// Firebase ID 토큰을 Google에 물어 확인합니다. 만료·위조·다른 프로젝트 토큰은 여기서 거절됩니다.
+function verifyUser(idToken) {
+  if (typeof idToken !== "string" || idToken === "") return null;
+  const res = UrlFetchApp.fetch(
+    "https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=" + prop("FIREBASE_API_KEY"),
+    {
+      method: "post",
+      contentType: "application/json",
+      payload: JSON.stringify({ idToken: idToken }),
+      muteHttpExceptions: true
+    }
+  );
+  if (res.getResponseCode() !== 200) return null;
+  const u = (JSON.parse(res.getContentText()).users || [])[0];
+  if (!u || u.emailVerified !== true) return null;
+  const email = String(u.email || "").toLowerCase();
+  if (!KU_EMAIL.test(email)) return null;
+  return { uid: u.localId, email: email, name: String(u.displayName || "").slice(0, 40) };
+}
+
+function withinRateLimit(uid) {
+  const cache = CacheService.getScriptCache();
+  const key = "rate:" + uid;
+  const count = Number(cache.get(key) || 0);
+  if (count >= RATE_LIMIT) return false;
+  cache.put(key, String(count + 1), RATE_WINDOW_SECONDS);
+  return true;
+}
+
+// 같은 메일을 두 번 보내지 않도록 6시간 동안 기억합니다.
+function firstTime(key) {
+  const cache = CacheService.getScriptCache();
+  if (cache.get(key)) return false;
+  cache.put(key, "1", 6 * 60 * 60);
+  return true;
+}
+
+// ---------- Firestore (요청자 본인의 토큰으로 읽으므로 보안 규칙이 그대로 적용됩니다) ----------
+
+function firestoreBase() {
+  return "https://firestore.googleapis.com/v1/projects/" + prop("FIREBASE_PROJECT_ID") + "/databases/(default)/documents";
+}
+
+function readDoc(token, path) {
+  const res = UrlFetchApp.fetch(firestoreBase() + "/" + path, {
+    headers: { Authorization: "Bearer " + token },
+    muteHttpExceptions: true
+  });
+  if (res.getResponseCode() === 404) return null;
+  if (res.getResponseCode() !== 200) throw new Error(path + " 읽기 실패 (" + res.getResponseCode() + ")");
+  return decodeFields(JSON.parse(res.getContentText()).fields || {});
+}
+
+function queryBookingsOn(token, date) {
+  const res = UrlFetchApp.fetch(firestoreBase() + ":runQuery", {
+    method: "post",
+    contentType: "application/json",
+    headers: { Authorization: "Bearer " + token },
+    payload: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: "bookings" }],
+        where: { fieldFilter: { field: { fieldPath: "date" }, op: "EQUAL", value: { stringValue: date } } }
+      }
+    }),
+    muteHttpExceptions: true
+  });
+  if (res.getResponseCode() !== 200) throw new Error("예약 목록 읽기 실패 (" + res.getResponseCode() + ")");
+  return JSON.parse(res.getContentText())
+    .filter(function (row) { return row.document; })
+    .map(function (row) {
+      const b = decodeFields(row.document.fields || {});
+      b.id = row.document.name.split("/").pop();
+      return b;
+    });
+}
+
+function decodeFields(fields) {
+  const out = {};
+  Object.keys(fields).forEach(function (k) { out[k] = decodeValue(fields[k]); });
+  return out;
+}
+
+function decodeValue(v) {
+  if ("stringValue" in v) return v.stringValue;
+  if ("integerValue" in v) return Number(v.integerValue);
+  if ("doubleValue" in v) return v.doubleValue;
+  if ("booleanValue" in v) return v.booleanValue;
+  if ("timestampValue" in v) return new Date(v.timestampValue);
+  if ("nullValue" in v) return null;
+  if ("arrayValue" in v) return (v.arrayValue.values || []).map(decodeValue);
+  if ("mapValue" in v) return decodeFields(v.mapValue.fields || {});
+  return undefined;
+}
+
+// ---------- 메일 ----------
+
+function slotLabel(s) {
+  const h = Math.floor(s / 2);
+  return (h < 10 ? "0" : "") + h + ":" + (s % 2 === 0 ? "00" : "30");
+}
+
+function isFresh(date) {
+  return date instanceof Date && Math.abs(Date.now() - date.getTime()) < FRESH_MS;
+}
+
+// 본인 예약의 확정 메일. 받는 사람과 내용은 Firestore의 예약자 정보에서 가져옵니다.
+function sendBookingConfirmed(ctx, data) {
+  if (typeof data.bookingId !== "string" || data.bookingId === "") throw new Error("bookingId가 필요합니다.");
+  const booking = readDoc(ctx.token, "bookings/" + data.bookingId);
+  const details = readDoc(ctx.token, "bookingDetails/" + data.bookingId);
+  if (!booking || !details || booking.uid !== ctx.user.uid || details.uid !== ctx.user.uid) {
+    return { ok: false, message: "본인 예약이 아닙니다." };
+  }
+  if (!isFresh(booking.createdAt)) return { ok: false, message: "방금 만든 예약이 아닙니다." };
+  if (!firstTime("sent:confirmed:" + data.bookingId)) return { ok: true, skipped: "already sent" };
+
+  const timeRange = slotLabel(booking.start) + "–" + slotLabel(booking.end);
+  GmailApp.sendEmail(ctx.user.email, "[코웍스 예약 확정] " + booking.date + " " + timeRange, [
+    details.name + "님, 코웍스 공간 예약이 확정되었습니다.",
+    "",
+    "- 날짜: " + booking.date,
+    "- 시간: " + timeRange,
+    "- 학번: " + details.studentId,
+    "- 이용 목적: " + booking.purpose,
+    "",
+    "예약을 취소하려면 코웍스 예약 사이트에서 취소해주세요."
+  ].join("\n"));
+  return { ok: true };
+}
+
+// 본인 취소 메일. 예약이 이미 지워졌을 수 있어 시간은 요청에서 받지만, 받는 사람은 언제나 요청자 본인입니다.
+function sendBookingCancelled(ctx, data) {
+  if (!DATE.test(data.date) || typeof data.ranges !== "string"
+    || data.ranges.length > 200 || !RANGES.test(data.ranges)) {
+    throw new Error("date와 ranges 형식이 올바르지 않습니다.");
+  }
+  const studentId = STUDENT_ID.test(data.studentId) ? data.studentId : "";
+  GmailApp.sendEmail(ctx.user.email, "[코웍스 예약 취소] " + data.date + " " + data.ranges, [
+    (ctx.user.name || "예약자") + "님, 코웍스 공간 예약이 취소되었습니다.",
+    "",
+    "- 날짜: " + data.date,
+    "- 시간: " + data.ranges,
+    "- 학번: " + (studentId || "-"),
+    "- 취소 처리: 본인"
+  ].join("\n"));
+  return { ok: true };
+}
+
+// 관리자 강제 취소 메일. 관리자만 읽을 수 있는 취소 기록에서 받는 사람과 사유를 가져옵니다.
+function sendForceCancelled(ctx, data) {
+  if (typeof data.logId !== "string" || data.logId === "") throw new Error("logId가 필요합니다.");
+  const log = readDoc(ctx.token, "cancelLogs/" + data.logId);
+  if (!log || log.by !== ctx.user.email) return { ok: false, message: "본인이 남긴 취소 기록이 아닙니다." };
+  if (!isFresh(log.at)) return { ok: false, message: "방금 남긴 취소 기록이 아닙니다." };
+  const to = String(log.email || "").toLowerCase();
+  if (!KU_EMAIL.test(to)) return { ok: true, skipped: "no recipient" };
+  if (!firstTime("sent:force:" + data.logId)) return { ok: true, skipped: "already sent" };
+
+  const timeRange = slotLabel(log.start) + "–" + slotLabel(log.end);
+  GmailApp.sendEmail(to, "[코웍스 예약 취소] " + log.date + " " + timeRange, [
+    log.name + "님, 코웍스 공간 예약이 관리자에 의해 취소되었습니다.",
+    "",
+    "- 날짜: " + log.date,
+    "- 시간: " + timeRange,
+    "- 취소 사유: " + log.reason,
+    "- 취소 처리: 관리자"
+  ].join("\n"));
+  return { ok: true };
+}
+
+// ---------- 캘린더 ----------
+
+// 그날 예약을 Firestore에서 직접 읽어 캘린더와 통째로 맞춥니다. 실명은 쓰지 않고 가린 이름만 씁니다.
+function syncCalendar(ctx, data) {
+  const calendarId = PropertiesService.getScriptProperties().getProperty("CALENDAR_ID");
+  if (!calendarId) return { ok: true, skipped: "no calendar" };
+  if (!DATE.test(data.date)) throw new Error("date 형식이 올바르지 않습니다.");
+  const calendar = CalendarApp.getCalendarById(calendarId);
+  if (!calendar) return { ok: false, message: "CALENDAR_ID 캘린더를 찾을 수 없습니다." };
+
+  const day = buildDay(data.date, queryBookingsOn(ctx.token, data.date));
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const result = syncDay(calendar, day);
+    result.ok = true;
+    return result;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// 잘못된 문서가 섞여 있으면 캘린더를 건드리기 전에 통째로 거절합니다.
+function buildDay(date, bookings) {
+  const dayStart = new Date(date + "T00:00:00+09:00");
+  const reservations = bookings.map(function (b) {
+    if (b.date !== date || !Number.isInteger(b.start) || !Number.isInteger(b.end)
+      || b.start < 0 || b.end > 48 || b.end <= b.start) {
+      throw new Error("예약 형식이 올바르지 않습니다: " + b.id);
+    }
+    const name = String(b.maskedName || "").slice(0, 50);
+    const purpose = String(b.purpose || "").slice(0, 200);
+    return {
+      id: b.id,
+      start: new Date(dayStart.getTime() + b.start * 30 * 60 * 1000),
+      end: new Date(dayStart.getTime() + b.end * 30 * 60 * 1000),
+      title: TITLE_PREFIX + " " + purpose + (name ? " (" + name + ")" : ""),
+      description: [
+        "예약자: " + name,
+        "이용 목적: " + purpose,
+        "예약 번호: " + b.id,
+        "",
+        "코웍스 예약 사이트가 자동으로 맞추는 일정입니다. 직접 고치면 다음 동기화 때 덮어씁니다."
+      ].join("\n")
+    };
+  });
+  return { start: dayStart, end: new Date(dayStart.getTime() + 24 * 60 * 60 * 1000), reservations: reservations };
+}
+
+// 그날 이 스크립트가 관리하는 일정만 예약 목록과 똑같이 맞춥니다. 직접 넣은 일정은 그대로 둡니다.
+function syncDay(calendar, day) {
+  const kept = {};
+  let deleted = 0;
+  calendar.getEvents(day.start, day.end).forEach(function (event) {
+    const t = event.getStartTime().getTime();
+    if (t < day.start.getTime() || t >= day.end.getTime()) return;
+    const id = event.getTag(TAG);
+    const legacy = !id && LEGACY_TITLE_PREFIXES.some(function (p) {
+      return event.getTitle().indexOf(p) === 0;
+    });
+    if (!id && !legacy) return;
+    if (id && !kept[id]) {
+      kept[id] = event;
+      return;
+    }
+    event.deleteEvent();
+    deleted++;
+  });
+
+  let created = 0;
+  let updated = 0;
+  day.reservations.forEach(function (r) {
+    const event = kept[r.id];
+    delete kept[r.id];
+    if (!event) {
+      calendar.createEvent(r.title, r.start, r.end, { description: r.description }).setTag(TAG, r.id);
+      created++;
+      return;
+    }
+    let changed = false;
+    if (event.getStartTime().getTime() !== r.start.getTime()
+      || event.getEndTime().getTime() !== r.end.getTime()) {
+      event.setTime(r.start, r.end);
+      changed = true;
+    }
+    if (event.getTitle() !== r.title) {
+      event.setTitle(r.title);
+      changed = true;
+    }
+    if (event.getDescription() !== r.description) {
+      event.setDescription(r.description);
+      changed = true;
+    }
+    if (changed) updated++;
+  });
+
+  Object.keys(kept).forEach(function (id) {
+    kept[id].deleteEvent();
+    deleted++;
+  });
+  return { created: created, updated: updated, deleted: deleted };
+}

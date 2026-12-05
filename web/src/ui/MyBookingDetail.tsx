@@ -14,7 +14,7 @@ import {
 } from "../domain/time";
 import { firebaseMessage } from "../hooks/useSubmitBooking";
 import { dataOr, useWatch } from "../hooks/useWatch";
-import { notifyCancelled, syncCalendar } from "../lib/notify";
+import { notifyCancelledByMe, syncCalendar } from "../lib/notify";
 import { Icon } from "./Icon";
 import { Dialog, useToast } from "./overlays";
 import { Summary } from "./parts";
@@ -48,15 +48,7 @@ export const MyBookingDetail = ({ booking, clock }: Props) => {
     setConfirming(false);
     try {
       await cancelSlots(booking, picked);
-      notifyCancelled(
-        { to: me.email, name: me.name, studentId: studentId ?? "" },
-        booking,
-        groupedRanges(picked),
-        {
-          reason: "본인 취소",
-          by: "본인",
-        },
-      );
+      notifyCancelledByMe(booking.date, groupedRanges(picked), studentId);
       syncCalendar(booking.date);
       toast(`${durationLabel(picked.size)}을 취소했어요`);
       setPicked(new Set());

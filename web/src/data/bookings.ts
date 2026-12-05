@@ -105,11 +105,6 @@ export const watchDetails = (
     onError,
   );
 
-export const readBookingsOn = async (date: string): Promise<Booking[]> => {
-  const snap = await getDocs(query(collection(db, "bookings"), where("date", "==", date)));
-  return parseDocs(bookingSchema, snap.docs);
-};
-
 export const readDetails = async (id: string): Promise<BookingDetails | null> => {
   const data = parseDoc(detailsSchema, await getDoc(detailsRef(id)));
   return data ? { ...data, id } : null;
@@ -220,12 +215,19 @@ export type ForceCancel = {
   readonly by: string;
 };
 
-export const forceCancel = async ({ booking, details, reason, by }: ForceCancel): Promise<void> => {
+/** 강제 취소하고 취소 기록 ID를 돌려준다. 메일은 이 기록을 보고 Apps Script가 보낸다. */
+export const forceCancel = async ({
+  booking,
+  details,
+  reason,
+  by,
+}: ForceCancel): Promise<string> => {
   const batch = writeBatch(db);
+  const log = doc(collection(db, "cancelLogs"));
   batch.delete(bookingRef(booking.id));
   if (details) batch.delete(detailsRef(booking.id));
   for (const s of range(booking.start, booking.end)) batch.delete(slotRef(booking.date, s));
-  batch.set(doc(collection(db, "cancelLogs")), {
+  batch.set(log, {
     date: booking.date,
     start: booking.start,
     end: booking.end,
@@ -236,4 +238,5 @@ export const forceCancel = async ({ booking, details, reason, by }: ForceCancel)
     at: serverTimestamp(),
   });
   await batch.commit();
+  return log.id;
 };

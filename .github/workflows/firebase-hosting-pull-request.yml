@@ -23,11 +23,8 @@ jobs:
       - run: bun run test:rules
       - run: bun run build
         env:
-          VITE_EMAIL_WEBAPP_URL: ${{ vars.VITE_EMAIL_WEBAPP_URL }}
-          VITE_EMAIL_SECRET: ${{ vars.VITE_EMAIL_SECRET }}
+          VITE_APPS_SCRIPT_URL: ${{ vars.VITE_APPS_SCRIPT_URL }}
           VITE_CALENDAR_SYNC: ${{ vars.VITE_CALENDAR_SYNC }}
-          VITE_CALENDAR_WEBAPP_URL: ${{ vars.VITE_CALENDAR_WEBAPP_URL }}
-          VITE_CALENDAR_SECRET: ${{ vars.VITE_CALENDAR_SECRET }}
       - uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}

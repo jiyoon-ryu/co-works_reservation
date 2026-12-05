@@ -46,8 +46,8 @@ export const HANDOVER_STEPS: readonly HandoverStep[] = [
   },
   {
     where: "outside",
-    title: "공유 시크릿 교체 (선택)",
+    title: "Apps Script 설정 확인",
     detail:
-      "GitHub 변수 VITE_EMAIL_SECRET과 Apps Script의 SHARED_SECRET을 같은 값으로 함께 바꾸고 다시 배포해요.",
+      "Apps Script 스크립트 속성(FIREBASE_API_KEY, FIREBASE_PROJECT_ID, CALENDAR_ID)이 그대로인지, 웹 앱 배포가 공식 계정 소유인지 확인해요.",
   },
 ];

@@ -5,7 +5,7 @@ import { forceCancel } from "../data/bookings";
 import type { Booking, BookingDetails } from "../data/schemas";
 import { dateLabel, rangeLabel } from "../domain/time";
 import { firebaseMessage } from "../hooks/useSubmitBooking";
-import { notifyCancelled, syncCalendar } from "../lib/notify";
+import { notifyForceCancelled, syncCalendar } from "../lib/notify";
 import { Dialog, useToast } from "../ui/overlays";
 
 type Props = {
@@ -24,16 +24,9 @@ export const ForceCancelDialog = ({ booking, details, onClose }: Props) => {
   const run = async () => {
     setBusy(true);
     try {
-      await forceCancel({ booking, details, reason: reason.trim(), by: me.email });
+      const logId = await forceCancel({ booking, details, reason: reason.trim(), by: me.email });
       syncCalendar(booking.date);
-      if (details) {
-        notifyCancelled(
-          { to: details.email, name: details.name, studentId: details.studentId },
-          booking,
-          rangeLabel(booking.start, booking.end),
-          { reason: reason.trim(), by: "관리자" },
-        );
-      }
+      notifyForceCancelled(logId);
       toast("강제 취소하고 예약자에게 알렸어요");
       onClose();
     } catch (e) {

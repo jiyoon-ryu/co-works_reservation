@@ -2,7 +2,7 @@ import { FirebaseError } from "firebase/app";
 import { useSignedIn } from "../auth/session";
 import { createBooking, type NewBooking, SlotTakenError } from "../data/bookings";
 import { slotLabel } from "../domain/time";
-import { notifyConfirmed, syncCalendar } from "../lib/notify";
+import { notifyBooked, syncCalendar } from "../lib/notify";
 
 export type SubmitResult =
   | { readonly ok: true; readonly id: string }
@@ -29,11 +29,7 @@ export const useSubmitBooking = () => {
     if (nb.purpose.trim() === "") return { ok: false, message: "사용 목적을 입력해 주세요." };
     try {
       const id = await createBooking(me, { ...nb, purpose: nb.purpose.trim() });
-      notifyConfirmed(
-        { to: me.email, name: me.name, studentId: nb.studentId },
-        nb,
-        nb.purpose.trim(),
-      );
+      notifyBooked(id);
       syncCalendar(nb.date);
       return { ok: true, id };
     } catch (e) {
