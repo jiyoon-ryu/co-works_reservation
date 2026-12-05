@@ -240,17 +240,26 @@ PR을 열면 GitHub Actions가 위 세 가지를 돌리고 미리보기 채널�
 3. Firestore 콘솔에서 첫 슈퍼 관리자를 직접 만듭니다. `meta/roles` 문서에 `superEmail: "이름@korea.ac.kr"`, `admins/이름@korea.ac.kr` 문서에 `name`, `grantedBy: "console"`, `grantedAt`(timestamp)을 넣습니다. 이후 관리자 추가는 앱의 권한 관리에서 합니다.
 4. 기존 예약 접수를 멈춘 뒤(공지), 앞으로 남은 기존 예약을 옮깁니다. 서비스 계정 키를 `GOOGLE_APPLICATION_CREDENTIALS`로 지정하고 `cd web && bun scripts/migrate-legacy.ts`로 미리 본 뒤 `--apply`를 붙여 실행합니다. 새 예약과 겹치는 건은 건너뛰고 알려 주니 관리자가 조율합니다.
 5. 보안 규칙을 배포합니다: `firebase deploy --only firestore:rules`. 이 규칙은 기존 컨렉션(실명·학번·이메일이 누구에게나 열려 있던 `reservations` 등)을 잠가서, **배포하는 순간 기존 사이트는 더 이상 동작하지 않습니다**. 그래서 4번 뒤에 합니다. 문제가 생기면 `git checkout origin/main -- firestore.rules && firebase deploy --only firestore:rules`로 되돌리면 기존 사이트가 다시 동작합니다.
-6. PR 미리보기 주소에서 로그인·예약·취소·관리자 화면을 한 번씩 확인합니다.
+6. PR 미리보기 주소에서 로그인·예약·취소·관리자 화면을 한 번씩 확인합니다. 이때 브라우저 개발자 도구 콘솔에 `Content-Security-Policy` 위반 경고가 있는지도 봅니다(아래 "보안 설정").
 7. 아래 "Apps Script 설정"대로 `webApp.gs`를 배포하고 GitHub 변수 `VITE_APPS_SCRIPT_URL`을 넣습니다. 캘린더도 쓸 거라면 `VITE_CALENDAR_SYNC=true`로 켭니다. 기존 메일 스크립트(`emailWebApp.gs`)와 코드에 시크릿이 공개돼 있는 기존 캘린더 스크립트는 전환 뒤 "배포 관리"에서 보관 처리해 아무도 부르지 못하게 합니다.
-8. PR을 main에 합칩니다.
+8. 아래 "보안 설정"대로 Firebase 브라우저 API 키에 API 제한을 겁니다.
+9. PR을 main에 합칩니다.
 
 ### 알려진 한계
 
-- **하루 6시간 합산**은 새로 만든 예약만 솅니다. 옮긴 기존 예약은 하루 한도 자리를 차지하지 않아, 그날 기존 예약이 있는 사람은 새 예약을 6시간 더 할 수 있습니다.
+- **하루 6시간 합산**은 새로 만든 예약만 셉니다. 옮긴 기존 예약은 하루 한도 자리를 차지하지 않아, 그날 기존 예약이 있는 사람은 새 예약을 6시간 더 할 수 있습니다.
 - **캘린더**에는 실명 대신 가린 이름과 사용 목적만 올립니다. 직접 넣은 일정은 건드리지 않습니다.
 - **본인 취소 메일**은 예약이 이미 지워진 뒤라 시간을 브라우저가 알려 줍니다. 받는 사람은 언제나 요청한 본인이라 남에게 보낼 수는 없습니다. 요청은 한 사람당 10분에 30번으로 제한합니다.
 - `webApp.gs`는 실제 Gmail·구글 캘린더에서는 아직 돌려 보지 않았습니다. 첫 배포 뒤 예약 하나를 만들고 취소해 메일과 캘린더에 반영되는지 확인하세요.
 - **옮긴 기존 예약**은 로그인 계정과 연결돼 있지 않아 본인의 '내 예약'에 나오지 않고, 취소는 관리자가 대신합니다.
+
+### 보안 설정
+
+- **보안 헤더**는 `firebase.json`에 있습니다. 다른 사이트가 이 사이트를 프레임에 넣는 것(클릭재킹)과 MIME 추측을 막고, 다른 사이트로 주소 전체가 넘어가지 않게 하며, 카메라·위치 같은 기능을 끕니다.
+- **CSP(콘텐츠 보안 정책)**는 지금 `Content-Security-Policy-Report-Only`라서 막지 않고 콘솔에 경고만 남깁니다. 실제 Google 로그인은 로컬에서 확인할 수 없어서입니다. 미리보기와 운영에서 로그인·예약·메일을 써 보고 경고가 없으면, 키 이름을 `Content-Security-Policy`로 바꿔 실제로 적용하세요. 경고가 나오면 그 주소를 해당 항목(`connect-src` 등)에 더합니다.
+- **Firebase API 키**는 브라우저에 공개되는 값입니다. Google Cloud 콘솔 → API 및 서비스 → 사용자 인증 정보에서 이 키를 열고 **API 제한사항**을 Identity Toolkit API, Token Service API, Cloud Firestore API로만 좁힙니다. **웹사이트(HTTP 리퍼러) 제한은 걸지 마세요.** Apps Script가 같은 키로 Google 서버에서 로그인 토큰을 확인하는데, 이 요청에는 리퍼러가 없어 막힙니다.
+- **App Check**는 넣지 않았습니다. Firestore에 App Check를 시행하면 Apps Script의 Firestore 읽기가 막혀 메일과 캘린더가 멈춥니다. 남용은 규칙(학교 계정, 하루 6시간)과 Apps Script 요청 한도로 막습니다.
+- **의존성 감사**: Dependabot은 GitHub Actions 버전만 올립니다(`.github/dependabot.yml`). `web/` 패키지는 Dependabot이 아직 Bun 1.4 lockfile을 읽지 못해, `Dependency audit` 워크플로가 매주와 의존성을 바꾸는 PR에서 `bun audit`으로 배포 패키지의 high 이상 취약점을 검사합니다. 개발 도구(firebase-tools)의 취약점은 배포되지 않아 검사에서 뺍니다.
 
 ---
 

@@ -1,0 +1,21 @@
+name: Dependency audit
+on:
+  schedule:
+    - cron: "0 0 * * 1"
+  pull_request:
+    paths: ["web/package.json", "web/bun.lock"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      # GHSA-m9gg-hp2v-232j: @grpc/grpc-js는 firebase가 Node에서만 쓰고 브라우저 번들에는 들어가지 않는다.
+      - run: bun audit --production --audit-level=high --ignore=GHSA-m9gg-hp2v-232j
