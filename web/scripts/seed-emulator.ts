@@ -55,12 +55,15 @@ for (const [i, s] of samples.entries()) {
     email: p.email,
     studentId: p.studentId,
   });
+  const held = Array.from({ length: 12 }, (_, q) => (s.start + q < s.end ? s.start + q : -1));
+  batch.set(db.doc(`dayClaims/${p.uid}_${date}`), { uid: p.uid, date, held });
   for (let x = s.start; x < s.end; x++) {
     batch.set(db.doc(`slots/${date}_${String(x).padStart(2, "0")}`), {
       bookingId: id,
       uid: p.uid,
       date,
       slot: x,
+      q: x - s.start,
     });
   }
 }

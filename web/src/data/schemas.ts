@@ -27,6 +27,7 @@ export const adminSchema = z.object({
 export const rolesSchema = z.object({ superEmail: z.string() });
 export const handoverSchema = z.object({ done: z.array(z.number().int()) });
 export const profileSchema = z.object({ studentId: z.string() });
+export const claimSchema = z.object({ held: z.array(z.number().int()).length(12) });
 export const cancelLogSchema = z.object({
   date: dateKey,
   start: slot,

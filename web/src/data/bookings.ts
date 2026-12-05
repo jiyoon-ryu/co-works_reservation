@@ -10,17 +10,19 @@ import {
   type Unsubscribe,
   updateDoc,
   where,
+  type WriteBatch,
   writeBatch,
 } from "firebase/firestore";
 import { planCancel } from "../domain/cancelPlan";
 import { isPastBooking } from "../domain/day";
-import { maskName, seoulClock } from "../domain/time";
+import { MAX_SLOTS, maskName, seoulClock } from "../domain/time";
 import { listenDoc, listenQuery } from "./listen";
 import { db } from "../lib/firebase";
 import {
   type Booking,
   type BookingDetails,
   bookingSchema,
+  claimSchema,
   detailsSchema,
   parseDoc,
   parseDocs,
@@ -42,6 +44,12 @@ export class SlotTakenError extends Error {
     super(`slot ${slot} is already booked`);
   }
 }
+export class DailyLimitError extends Error {
+  override readonly name = "DailyLimitError";
+  constructor() {
+    super("daily limit reached");
+  }
+}
 export class MissingDetailsError extends Error {
   override readonly name = "MissingDetailsError";
   constructor(readonly bookingId: string) {
@@ -55,6 +63,22 @@ const bookingRef = (id: string) => doc(db, "bookings", id);
 const detailsRef = (id: string) => doc(db, "bookingDetails", id);
 const range = (start: number, end: number): number[] =>
   Array.from({ length: end - start }, (_, i) => start + i);
+
+// 하루 한도 자리(dayClaims). 예약된 칸마다 12자리 중 하나를 차지하고, 칸을 지울 때 같은 요청에서 비운다.
+const claimRef = (uid: string, date: string) => doc(db, "dayClaims", `${uid}_${date}`);
+const FREE = -1;
+
+const releaseClaims = async (
+  batch: WriteBatch,
+  uid: string,
+  date: string,
+  freed: readonly number[],
+): Promise<void> => {
+  const ref = claimRef(uid, date);
+  const held = parseDoc(claimSchema, await getDoc(ref))?.held;
+  if (!held?.some((s) => freed.includes(s))) return;
+  batch.update(ref, { held: held.map((s) => (freed.includes(s) ? FREE : s)) });
+};
 
 type OnError = (e: FirestoreError) => void;
 
@@ -142,9 +166,19 @@ export const correctStudentId = (bookingId: string, studentId: string): Promise<
 export const createBooking = async (me: Me, nb: NewBooking): Promise<string> => {
   const ref = doc(collection(db, "bookings"));
   await runTransaction(db, async (tx) => {
-    for (const s of range(nb.start, nb.end)) {
+    const slots = range(nb.start, nb.end);
+    for (const s of slots) {
       if ((await tx.get(slotRef(nb.date, s))).exists()) throw new SlotTakenError(s);
     }
+    const held =
+      parseDoc(claimSchema, await tx.get(claimRef(me.uid, nb.date)))?.held ??
+      Array.from({ length: MAX_SLOTS }, () => FREE);
+    const free = held.flatMap((s, i) => (s === FREE ? [i] : []));
+    const assigned = slots.flatMap((s, k) => {
+      const q = free[k];
+      return q === undefined ? [] : [{ s, q }];
+    });
+    if (assigned.length < slots.length) throw new DailyLimitError();
     tx.set(ref, {
       date: nb.date,
       start: nb.start,
@@ -154,9 +188,12 @@ export const createBooking = async (me: Me, nb: NewBooking): Promise<string> => 
       purpose: nb.purpose,
       createdAt: serverTimestamp(),
     });
-    for (const s of range(nb.start, nb.end)) {
-      tx.set(slotRef(nb.date, s), { bookingId: ref.id, uid: me.uid, date: nb.date, slot: s });
+    const next = [...held];
+    for (const { s, q } of assigned) {
+      next[q] = s;
+      tx.set(slotRef(nb.date, s), { bookingId: ref.id, uid: me.uid, date: nb.date, slot: s, q });
     }
+    tx.set(claimRef(me.uid, nb.date), { uid: me.uid, date: nb.date, held: next });
     tx.set(detailsRef(ref.id), {
       uid: me.uid,
       name: me.name,
@@ -205,6 +242,7 @@ export const cancelSlots = async (booking: Booking, picked: ReadonlySet<number>)
       return unreachable;
     }
   }
+  await releaseClaims(batch, booking.uid, booking.date, plan.removed);
   await batch.commit();
 };
 
@@ -237,6 +275,7 @@ export const forceCancel = async ({
     reason,
     at: serverTimestamp(),
   });
+  await releaseClaims(batch, booking.uid, booking.date, range(booking.start, booking.end));
   await batch.commit();
   return log.id;
 };

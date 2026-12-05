@@ -1,6 +1,6 @@
 import { FirebaseError } from "firebase/app";
 import { useSignedIn } from "../auth/session";
-import { createBooking, type NewBooking, SlotTakenError } from "../data/bookings";
+import { createBooking, DailyLimitError, type NewBooking, SlotTakenError } from "../data/bookings";
 import { slotLabel } from "../domain/time";
 import { notifyBooked, syncCalendar } from "../lib/notify";
 
@@ -39,6 +39,8 @@ export const useSubmitBooking = () => {
           message: `${slotLabel(e.slot)} 칸을 방금 다른 사람이 예약했어요. 다시 골라 주세요.`,
         };
       }
+      if (e instanceof DailyLimitError)
+        return { ok: false, message: "하루 최대 6시간까지 예약할 수 있어요" };
       if (e instanceof FirebaseError) return { ok: false, message: firebaseMessage(e) };
       throw e;
     }

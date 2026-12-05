@@ -72,19 +72,41 @@ const detailsDoc = (uid: string) => ({
   studentId: "2022130123",
 });
 
-const book = (db: Db, uid: string, id: string, r: Range, skip: readonly number[] = []) => {
+const claimKey = (uid: string, date: string): string => `dayClaims/${uid}_${date}`;
+const slotsOf = (r: Range): number[] =>
+  Array.from({ length: r.end - r.start }, (_, i) => r.start + i);
+/** 하루 한도 자리. 앞에서부터 칸 번호를 채우고 남는 자리는 -1이다. */
+const heldList = (slots: readonly number[]): number[] =>
+  Array.from({ length: Math.max(12, slots.length) }, (_, i) => slots[i] ?? -1);
+
+type BookOptions = { readonly skip?: readonly number[]; readonly prior?: readonly number[] };
+
+/** 앱과 같은 모양으로 예약한다. prior는 그날 이미 자리를 차지한 칸들이다. */
+const book = (
+  db: Db,
+  uid: string,
+  id: string,
+  r: Range,
+  { skip = [], prior = [] }: BookOptions = {},
+) => {
   const batch = db.batch();
   batch.set(db.doc(`bookings/${id}`), bookingDoc(r, uid));
-  for (let s = r.start; s < r.end; s++) {
+  for (const [k, s] of slotsOf(r).entries()) {
     if (!skip.includes(s)) {
       batch.set(db.doc(`slots/${slotKey(r.date, s)}`), {
         bookingId: id,
         uid,
         date: r.date,
         slot: s,
+        q: prior.length + k,
       });
     }
   }
+  batch.set(db.doc(claimKey(uid, r.date)), {
+    uid,
+    date: r.date,
+    held: heldList([...prior, ...slotsOf(r)]),
+  });
   batch.set(db.doc(`bookingDetails/${id}`), detailsDoc(uid));
   return batch.commit();
 };
@@ -120,7 +142,59 @@ describe("예약 만들기", () => {
   });
 
   test("칸 하나라도 빠지면 예약되지 않는다", async () => {
-    await assertFails(book(ku("minsu"), "minsu", "b1", tomorrow(20, 24), [22]));
+    await assertFails(book(ku("minsu"), "minsu", "b1", tomorrow(20, 24), { skip: [22] }));
+  });
+
+  test("하루 한도 자리 없이 칸만 만들면 예약되지 않는다", async () => {
+    const db = ku("minsu");
+    const batch = db.batch();
+    batch.set(db.doc("bookings/b1"), bookingDoc(tomorrow(20, 21), "minsu"));
+    batch.set(db.doc(`slots/${slotKey(TOMORROW, 20)}`), {
+      bookingId: "b1",
+      uid: "minsu",
+      date: TOMORROW,
+      slot: 20,
+    });
+    await assertFails(batch.commit());
+  });
+
+  test("한 번에 6시간을 꽉 채워 예약하고, 줄이고, 취소할 수 있다", async () => {
+    const db = ku("minsu");
+    await assertSucceeds(book(db, "minsu", "b1", tomorrow(20, 32)));
+
+    const shrink = db.batch();
+    shrink.update(db.doc("bookings/b1"), { start: 20, end: 22 });
+    for (const s of slotsOf(tomorrow(22, 32)))
+      shrink.delete(db.doc(`slots/${slotKey(TOMORROW, s)}`));
+    shrink.update(db.doc(claimKey("minsu", TOMORROW)), { held: heldList([20, 21]) });
+    await assertSucceeds(shrink.commit());
+
+    const cancel = db.batch();
+    cancel.delete(db.doc("bookings/b1"));
+    cancel.delete(db.doc("bookingDetails/b1"));
+    for (const s of [20, 21]) cancel.delete(db.doc(`slots/${slotKey(TOMORROW, s)}`));
+    cancel.update(db.doc(claimKey("minsu", TOMORROW)), { held: heldList([]) });
+    await assertSucceeds(cancel.commit());
+  });
+
+  test("관리자는 6시간짜리 예약도 통째로 강제 취소할 수 있다", async () => {
+    await book(ku("minsu"), "minsu", "b1", tomorrow(20, 32));
+    const db = ku("helper", ADMIN);
+    const batch = db.batch();
+    batch.delete(db.doc("bookings/b1"));
+    batch.delete(db.doc("bookingDetails/b1"));
+    for (const s of slotsOf(tomorrow(20, 32)))
+      batch.delete(db.doc(`slots/${slotKey(TOMORROW, s)}`));
+    batch.update(db.doc(claimKey("minsu", TOMORROW)), { held: heldList([]) });
+    batch.set(db.doc("cancelLogs/l1"), {
+      ...tomorrow(20, 32),
+      name: "김민수",
+      email: "minsu@korea.ac.kr",
+      by: ADMIN,
+      reason: "학생회 행사",
+      at: now(),
+    });
+    await assertSucceeds(batch.commit());
   });
 
   test("6시간을 넘으면 예약되지 않는다", async () => {
@@ -129,6 +203,76 @@ describe("예약 만들기", () => {
 
   test("지난 날짜는 예약되지 않는다", async () => {
     await assertFails(book(ku("minsu"), "minsu", "b1", { date: YESTERDAY, start: 20, end: 22 }));
+  });
+});
+
+describe("하루 6시간 합산", () => {
+  beforeEach(async () => {
+    await book(ku("minsu"), "minsu", "b1", tomorrow(20, 28));
+    await book(ku("minsu"), "minsu", "b2", tomorrow(30, 34), { prior: slotsOf(tomorrow(20, 28)) });
+  });
+  const all = [...slotsOf(tomorrow(20, 28)), ...slotsOf(tomorrow(30, 34))];
+
+  test("합계 6시간을 채우면 그날은 더 예약되지 않는다", async () => {
+    await assertFails(book(ku("minsu"), "minsu", "b3", tomorrow(40, 41), { prior: all }));
+  });
+
+  test("아직 가진 칸의 자리를 덮어써 13번째 칸을 잡을 수 없다", async () => {
+    const db = ku("minsu");
+    const batch = db.batch();
+    batch.set(db.doc("bookings/b3"), bookingDoc(tomorrow(40, 41), "minsu"));
+    batch.set(db.doc(`slots/${slotKey(TOMORROW, 40)}`), {
+      bookingId: "b3",
+      uid: "minsu",
+      date: TOMORROW,
+      slot: 40,
+      q: 0,
+    });
+    batch.update(db.doc(claimKey("minsu", TOMORROW)), { held: heldList([40, ...all.slice(1)]) });
+    await assertFails(batch.commit());
+  });
+
+  test("칸을 남긴 채 자리만 비울 수 없다", async () => {
+    await assertFails(
+      ku("minsu")
+        .doc(claimKey("minsu", TOMORROW))
+        .update({ held: heldList([-1, ...all.slice(1)]) }),
+    );
+  });
+
+  test("자리를 비우지 않고 칸만 지울 수 없다", async () => {
+    const db = ku("minsu");
+    const batch = db.batch();
+    batch.delete(db.doc("bookings/b2"));
+    batch.delete(db.doc("bookingDetails/b2"));
+    for (const s of slotsOf(tomorrow(30, 34)))
+      batch.delete(db.doc(`slots/${slotKey(TOMORROW, s)}`));
+    await assertFails(batch.commit());
+  });
+
+  test("취소하면서 자리를 비우면 그만큼 다시 예약할 수 있다", async () => {
+    const db = ku("minsu");
+    const batch = db.batch();
+    batch.delete(db.doc("bookings/b2"));
+    batch.delete(db.doc("bookingDetails/b2"));
+    for (const s of slotsOf(tomorrow(30, 34)))
+      batch.delete(db.doc(`slots/${slotKey(TOMORROW, s)}`));
+    batch.update(db.doc(claimKey("minsu", TOMORROW)), {
+      held: heldList(slotsOf(tomorrow(20, 28))),
+    });
+    await assertSucceeds(batch.commit());
+    await assertSucceeds(
+      book(db, "minsu", "b3", tomorrow(40, 44), { prior: slotsOf(tomorrow(20, 28)) }),
+    );
+  });
+
+  test("다른 학생은 내 하루 자리를 보거나 고칠 수 없다", async () => {
+    await assertFails(ku("jiho").doc(claimKey("minsu", TOMORROW)).get());
+    await assertFails(
+      ku("jiho")
+        .doc(claimKey("minsu", TOMORROW))
+        .update({ held: heldList([]) }),
+    );
   });
 });
 
@@ -155,6 +299,9 @@ describe("취소", () => {
       batch.update(db.doc(`slots/${slotKey(TOMORROW, s)}`), { bookingId: "b2" });
     }
     batch.set(db.doc("bookingDetails/b2"), detailsDoc("minsu"));
+    batch.update(db.doc(claimKey("minsu", TOMORROW)), {
+      held: heldList([20, 21, -1, -1, 24, 25, 26, 27]),
+    });
     await assertSucceeds(batch.commit());
   });
 
@@ -168,6 +315,7 @@ describe("취소", () => {
     batch.delete(db.doc("bookings/b1"));
     batch.delete(db.doc("bookingDetails/b1"));
     for (let s = 20; s < 28; s++) batch.delete(db.doc(`slots/${slotKey(TOMORROW, s)}`));
+    batch.update(db.doc(claimKey("minsu", TOMORROW)), { held: heldList([]) });
     batch.set(db.doc("cancelLogs/l1"), {
       ...tomorrow(20, 28),
       name: "김민수",

@@ -46,6 +46,24 @@ service cloud.firestore {
       let s = o.start + k;
       return o.end - o.start <= k || slotPointsAt(id, o.date, s) == (s >= n.start && s < n.end);
     }
+    // 만들기와 통째 취소는 검사를 줄인 전용 함수를 쓴다. slotsMatch로 12칸을 검사하면 평가당 식 1000개 한도를 넘는다.
+    function covered(id, b, k) {
+      return b.end - b.start <= k
+        || getAfter(/databases/$(database)/documents/slots/$(slotId(b.date, b.start + k))).data.bookingId == id;
+    }
+    function allCovered(id, b) {
+      return covered(id, b, 0) && covered(id, b, 1) && covered(id, b, 2) && covered(id, b, 3)
+        && covered(id, b, 4) && covered(id, b, 5) && covered(id, b, 6) && covered(id, b, 7)
+        && covered(id, b, 8) && covered(id, b, 9) && covered(id, b, 10) && covered(id, b, 11);
+    }
+    function freed(id, b, k) {
+      return b.end - b.start <= k || !slotPointsAt(id, b.date, b.start + k);
+    }
+    function allFreed(id, b) {
+      return freed(id, b, 0) && freed(id, b, 1) && freed(id, b, 2) && freed(id, b, 3)
+        && freed(id, b, 4) && freed(id, b, 5) && freed(id, b, 6) && freed(id, b, 7)
+        && freed(id, b, 8) && freed(id, b, 9) && freed(id, b, 10) && freed(id, b, 11);
+    }
     function slotsMatch(id, o, n) {
       return slotOk(id, o, n, 0) && slotOk(id, o, n, 1) && slotOk(id, o, n, 2) && slotOk(id, o, n, 3)
         && slotOk(id, o, n, 4) && slotOk(id, o, n, 5) && slotOk(id, o, n, 6) && slotOk(id, o, n, 7)
@@ -55,6 +73,28 @@ service cloud.firestore {
       let p = /databases/$(database)/documents/bookings/$(bid);
       return existsAfter(p) && getAfter(p).data.uid == uid && getAfter(p).data.date == date
         && getAfter(p).data.start <= s && s < getAfter(p).data.end;
+    }
+    // 하루 6시간 합산: 사용자·날짜마다 dayClaims 문서의 held에 12자리가 있고, 예약된 칸은 한 자리(q)를 차지해야 한다.
+    // 자리는 그 칸이 실제로 지워질 때만 비울 수 있어, 한 사람이 하루에 가진 칸은 12개를 넘지 못한다.
+    function claimPath(uid, date) {
+      return /databases/$(database)/documents/dayClaims/$(uid + '_' + date);
+    }
+    function heldBy(uid, date, s) {
+      let p = /databases/$(database)/documents/slots/$(slotId(date, s));
+      return existsAfter(p) && getAfter(p).data.uid == uid;
+    }
+    function heldShape(h) {
+      return h is list && h.size() == 12
+        && h[0] is int && h[1] is int && h[2] is int && h[3] is int && h[4] is int && h[5] is int
+        && h[6] is int && h[7] is int && h[8] is int && h[9] is int && h[10] is int && h[11] is int;
+    }
+    function entryKept(c, n, i) {
+      return c.held[i] == n[i] || c.held[i] < 0 || !heldBy(c.uid, c.date, c.held[i]);
+    }
+    function entriesKept(c, n) {
+      return entryKept(c, n, 0) && entryKept(c, n, 1) && entryKept(c, n, 2) && entryKept(c, n, 3)
+        && entryKept(c, n, 4) && entryKept(c, n, 5) && entryKept(c, n, 6) && entryKept(c, n, 7)
+        && entryKept(c, n, 8) && entryKept(c, n, 9) && entryKept(c, n, 10) && entryKept(c, n, 11);
     }
     function ownBookingNotOver(id) {
       let p = /databases/$(database)/documents/bookings/$(id);
@@ -76,7 +116,7 @@ service cloud.firestore {
       allow read: if kuUser();
       allow create: if kuUser() && validBooking(request.resource.data)
         && slotTime(request.resource.data.date, request.resource.data.start) > request.time
-        && slotsMatch(id, request.resource.data, request.resource.data);
+        && allCovered(id, request.resource.data);
       // 본인은 예약을 줄이기만 할 수 있고, 빠지는 칸은 아직 시작하지 않은 시간이어야 한다.
       allow update: if kuUser() && resource.data.uid == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['start', 'end'])
@@ -91,22 +131,43 @@ service cloud.firestore {
       allow delete: if kuUser()
         && ((resource.data.uid == request.auth.uid && slotTime(resource.data.date, resource.data.start) > request.time)
           || isStaff())
-        && slotsMatch(id, resource.data, { 'start': 0, 'end': 0 });
+        && allFreed(id, resource.data);
     }
 
     match /slots/{sid} {
       allow read: if kuUser();
       allow create: if kuUser()
-        && request.resource.data.keys().hasOnly(['bookingId', 'uid', 'date', 'slot'])
+        && request.resource.data.keys().hasOnly(['bookingId', 'uid', 'date', 'slot', 'q'])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.slot is int
         && sid == slotId(request.resource.data.date, request.resource.data.slot)
-        && bookingCovers(request.resource.data.bookingId, request.resource.data.date, request.resource.data.slot, request.auth.uid);
+        && bookingCovers(request.resource.data.bookingId, request.resource.data.date, request.resource.data.slot, request.auth.uid)
+        && request.resource.data.q is int && request.resource.data.q >= 0 && request.resource.data.q < 12
+        && getAfter(claimPath(request.auth.uid, request.resource.data.date)).data.held[request.resource.data.q]
+          == request.resource.data.slot;
       allow update: if kuUser() && resource.data.uid == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['bookingId'])
         && bookingCovers(request.resource.data.bookingId, resource.data.date, resource.data.slot, request.auth.uid);
+      // 칸을 지우는 요청은 그 칸이 차지하던 하루 한도 자리도 비워야 한다. q가 없는 칸은 이관한 기존 예약이다.
       allow delete: if kuUser() && (resource.data.uid == request.auth.uid || isStaff())
-        && !bookingCovers(resource.data.bookingId, resource.data.date, resource.data.slot, resource.data.uid);
+        && !bookingCovers(resource.data.bookingId, resource.data.date, resource.data.slot, resource.data.uid)
+        && (!('q' in resource.data)
+          || getAfter(claimPath(resource.data.uid, resource.data.date)).data.held[resource.data.q] != resource.data.slot);
+    }
+
+    match /dayClaims/{id} {
+      allow read: if kuUser() && (resource == null || resource.data.uid == request.auth.uid || isStaff());
+      allow create: if kuUser()
+        && request.resource.data.keys().hasOnly(['uid', 'date', 'held'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.date is string
+        && id == request.auth.uid + '_' + request.resource.data.date
+        && heldShape(request.resource.data.held);
+      allow update: if kuUser() && (resource.data.uid == request.auth.uid || isStaff())
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['held'])
+        && heldShape(request.resource.data.held)
+        && entriesKept(resource.data, request.resource.data.held);
+      allow delete: if false;
     }
 
     match /bookingDetails/{id} {
