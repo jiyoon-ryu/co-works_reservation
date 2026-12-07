@@ -13,6 +13,7 @@ import { MobileDay } from "./mobile/DayPage";
 import { MobileHome } from "./mobile/HomePage";
 import { MobileAdminNotice, MobileDone, MobileMy, MobileMyDetail } from "./mobile/pages";
 import { DesktopBoot, MobileBoot } from "./ui/BootSkeleton";
+import { ConnectionBanner } from "./ui/ConnectionBanner";
 import { LoginPage } from "./ui/LoginPage";
 
 const DesktopRoutes = () => (
@@ -69,10 +70,12 @@ export const App = () => {
       return layout === "desktop" ? (
         <div id="app">
           <DesktopRoutes />
+          <ConnectionBanner />
         </div>
       ) : (
         <div id="app" className={mobileClass}>
           <MobileRoutes />
+          <ConnectionBanner />
         </div>
       );
     default: {

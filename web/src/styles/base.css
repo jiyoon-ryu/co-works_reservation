@@ -314,3 +314,44 @@ button.day:hover {
   width: 34px;
   height: 34px;
 }
+
+.conn-banner {
+  position: fixed;
+  z-index: 40;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  width: min(560px, calc(100% - 24px));
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--text);
+  color: var(--surface);
+  box-shadow: var(--shadow);
+  font-size: 14px;
+}
+.conn-banner > span {
+  flex: 1;
+  min-width: 180px;
+  word-break: keep-all;
+}
+.conn-banner .conn-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+.conn-banner button {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 18%, transparent);
+  color: inherit;
+  font-weight: 600;
+}
+#app.m .conn-banner {
+  top: calc(env(safe-area-inset-top) + 8px);
+  bottom: auto;
+}

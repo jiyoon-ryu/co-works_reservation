@@ -1,5 +1,6 @@
 import type { FirestoreError, Unsubscribe } from "firebase/firestore";
 import { useEffect, useEffectEvent, useState } from "react";
+import { trackWaiting } from "./connection";
 
 export type Loadable<T> =
   | { readonly kind: "loading" }
@@ -35,6 +36,8 @@ export const useWatch = <T>(key: string, subscribe: Subscribe<T> | null): Loadab
     ),
   );
   useEffect(() => start(tag), [tag]);
+  const waiting = subscribe !== null && latest?.key !== tag;
+  useEffect(() => (waiting ? trackWaiting() : undefined), [waiting]);
   return latest?.key === tag ? latest.value : LOADING;
 };
 
