@@ -185,8 +185,28 @@
   opacity: 0.8;
   white-space: nowrap;
 }
+/* 빈 칸은 구분선만 그려 예약된 블록이 먼저 보이게 한다. 누르는 동안만 칸이 채워진다. */
 .dslot.slot-free {
+  background: transparent;
+  border-radius: 0;
+  box-shadow: inset 0 1px 0 var(--line);
+}
+.dslot.slot-free.half {
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--line) 45%, transparent);
+}
+.dslot.slot-free:active {
   background: var(--m-slot);
+  border-radius: 10px;
+}
+.dlist-more {
+  margin: 8px 16px 0 72px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 12px;
+  background: var(--m-slot);
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
 }
 .dslot.slot-sel.join-down {
   margin-bottom: -2px;
