@@ -10,7 +10,7 @@ type Props = {
   readonly sel: Selection;
   readonly block: Block | null;
   readonly usedToday: number;
-  readonly canGrow: boolean;
+  readonly growBlock: Block | null;
   readonly onStep: (delta: 1 | -1) => void;
   readonly onClear: () => void;
   readonly onBooked: (id: string, purpose: string) => void;
@@ -21,7 +21,7 @@ export const BookingForm = ({
   sel,
   block,
   usedToday,
-  canGrow,
+  growBlock,
   onStep,
   onClear,
   onBooked,
@@ -57,13 +57,15 @@ export const BookingForm = ({
       <div className="field">
         <span className="label">이용 시간</span>
         <div className="dur-row">
-          <Stepper slots={n} canGrow={canGrow} onStep={onStep} />
+          <Stepper slots={n} canGrow={growBlock === null} onStep={onStep} />
           <span className="range">{rangeLabel(sel.start, sel.end)}</span>
         </div>
         {block ? (
           <p className="hint-danger" role="status">
             {blockMessage(block)}
           </p>
+        ) : growBlock ? (
+          <p className="hint">{blockMessage(growBlock)}</p>
         ) : (
           <p className="hint">
             그리드에서 끝나는 칸을 누르거나 드래그해도 바뀌어요. 이날 남은 한도{" "}

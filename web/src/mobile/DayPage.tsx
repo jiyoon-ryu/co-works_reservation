@@ -10,7 +10,7 @@ import {
   onDate,
 } from "../domain/day";
 import { dayTone, holidayName } from "../domain/holidays";
-import { blockMessage, canGrow, type Selection, stepEnd, tapSlot } from "../domain/selection";
+import { blockMessage, growBlock, type Selection, stepEnd, tapSlot } from "../domain/selection";
 import {
   addDays,
   DOW,
@@ -81,6 +81,7 @@ const DayView = ({ date, preset }: { readonly date: string; readonly preset: num
   };
 
   const n = sel ? sel.end - sel.start : 0;
+  const grow = sel ? growBlock(ctx, sel) : null;
   const bar = sel && (
     <div className="selbar">
       <div className="top">
@@ -88,12 +89,9 @@ const DayView = ({ date, preset }: { readonly date: string; readonly preset: num
           <b>{rangeLabel(sel.start, sel.end)}</b>
           <span>{durationLabel(n)} · 30분씩 조절</span>
         </div>
-        <Stepper
-          slots={n}
-          canGrow={canGrow(ctx, sel)}
-          onStep={(d) => apply(stepEnd(ctx, sel, d))}
-        />
+        <Stepper slots={n} canGrow={grow === null} onStep={(d) => apply(stepEnd(ctx, sel, d))} />
       </div>
+      {grow && <p className="selbar-note">{blockMessage(grow)}</p>}
       <div className="bottom">
         <button type="button" className="btn btn-ghost btn-lg" onClick={() => setSel(null)}>
           해제

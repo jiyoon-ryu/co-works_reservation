@@ -3,7 +3,7 @@ import { useSignedIn } from "../auth/session";
 import { type Booking, dayContext } from "../domain/day";
 import {
   type Block,
-  canGrow,
+  growBlock,
   type Selection,
   blockOf,
   stepEnd,
@@ -80,7 +80,7 @@ export const DesktopHome = () => {
       sel={sel}
       block={block}
       usedToday={ctxFor(sel.date).myUsedSlots}
-      canGrow={canGrow(ctxFor(sel.date), sel)}
+      growBlock={growBlock(ctxFor(sel.date), sel)}
       onStep={(d) => {
         const step = stepEnd(ctxFor(sel.date), sel, d);
         setSel(step.selection);

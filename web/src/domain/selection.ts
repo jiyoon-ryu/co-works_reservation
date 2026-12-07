@@ -82,5 +82,6 @@ export const stepEnd = (ctx: DayContext, current: Selection, delta: 1 | -1): Ste
   return block ? { selection: current, block } : { selection: { ...current, end }, block: null };
 };
 
-export const canGrow = (ctx: DayContext, s: Selection): boolean =>
-  blockOf(ctx, s.start, s.end + 1) === null;
+/** 끝을 30분 더 늘릴 수 없으면 그 이유. 늘릴 수 있으면 null. */
+export const growBlock = (ctx: DayContext, s: Selection): Block | null =>
+  blockOf(ctx, s.start, s.end + 1);

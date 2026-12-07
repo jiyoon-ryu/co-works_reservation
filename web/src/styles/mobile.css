@@ -246,6 +246,11 @@
   font-size: 13px;
   color: var(--muted);
 }
+.selbar-note {
+  margin: -4px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
 .selbar .bottom {
   display: flex;
   gap: 8px;
