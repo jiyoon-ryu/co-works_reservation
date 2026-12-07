@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, Navigate, useNavigate, useParams } from "react-router";
+import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
 import { useSignedIn } from "../auth/session";
 import {
   type Booking,
@@ -35,10 +35,23 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export const MobileDay = () => {
   const { date = "" } = useParams();
-  return DATE.test(date) ? <DayView key={date} date={date} /> : <Navigate to="/" replace />;
+  const state: unknown = useLocation().state;
+  const preset =
+    typeof state === "object" &&
+    state !== null &&
+    "start" in state &&
+    typeof state.start === "number"
+      ? state.start
+      : null;
+  return DATE.test(date) ? (
+    <DayView key={date} date={date} preset={preset} />
+  ) : (
+    <Navigate to="/" replace />
+  );
 };
 
-const DayView = ({ date }: { readonly date: string }) => {
+/** preset은 홈의 빈 시간 칩에서 넘어온 시작 칸이다. 예약 현황을 받은 뒤 한 번 골라 둔다. */
+const DayView = ({ date, preset }: { readonly date: string; readonly preset: number | null }) => {
   const { me } = useSignedIn();
   const clock = useClock();
   const toast = useToast();
@@ -52,6 +65,11 @@ const DayView = ({ date }: { readonly date: string }) => {
     { readonly kind: "book" } | { readonly kind: "info"; readonly b: Booking } | null
   >(null);
   const ctx = dayContext(bookings, date, me.uid, clock);
+  const [presetUsed, setPresetUsed] = useState(false);
+  if (ready && preset !== null && !presetUsed) {
+    setPresetUsed(true);
+    setSel(tapSlot(ctx, null, date, preset).selection);
+  }
 
   const apply = (step: ReturnType<typeof tapSlot>) => {
     setSel(step.selection);
@@ -151,6 +169,7 @@ const DayView = ({ date }: { readonly date: string }) => {
         sel={sel}
         onTap={(x) => apply(tapSlot(ctx, sel, date, x))}
         onBooking={openBooking}
+        focus={preset ?? undefined}
         placeholder={ready ? undefined : week.kind}
       />
       {sheet?.kind === "book" && sel && (

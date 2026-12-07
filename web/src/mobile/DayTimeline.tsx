@@ -11,6 +11,8 @@ type Props = {
   readonly sel: Selection | null;
   readonly onTap: (x: number) => void;
   readonly onBooking: (b: Booking) => void;
+  /** 처음 열 때 보여 줄 칸. 없으면 오늘은 지금 직전, 다른 날은 08:00이다. */
+  readonly focus?: number | undefined;
   readonly placeholder?: "loading" | "error" | undefined;
 };
 
@@ -24,10 +26,16 @@ export const DayTimeline = ({
   sel,
   onTap,
   onBooking,
+  focus,
   placeholder,
 }: Props) => {
   const anchor = useRef<HTMLDivElement>(null);
-  const anchorX = date === clock.today ? Math.max(0, clock.firstOpenSlot - 3) : 16;
+  const anchorX =
+    focus !== undefined
+      ? Math.max(0, focus - 2)
+      : date === clock.today
+        ? Math.max(0, clock.firstOpenSlot - 3)
+        : 16;
   useEffect(() => {
     anchor.current?.scrollIntoView({ block: "start" });
   }, []);

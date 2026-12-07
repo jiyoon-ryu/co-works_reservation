@@ -277,3 +277,86 @@
   color: var(--muted);
   font-size: 13px;
 }
+
+/* ---------- 홈: 브랜드 제목, 다음 예약, 빈 상태 ---------- */
+#app.m .m-top.large h1.brand {
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.next-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
+  row-gap: 2px;
+  color: var(--text);
+  text-decoration: none;
+}
+.next-card > :not(.chev) {
+  grid-column: 1;
+}
+.next-card .when {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+}
+.next-card .range {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 2px;
+}
+.next-card .meta {
+  font-size: 14px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.next-card .chev {
+  grid-column: 2;
+  grid-row: 1 / span 4;
+  align-self: center;
+  color: var(--muted);
+}
+.empty-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.empty-card .empty-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: var(--accent-wash);
+  color: var(--accent);
+  margin-bottom: 6px;
+}
+.empty-card b {
+  font-size: 17px;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.chip {
+  min-height: 36px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  background: var(--accent-wash);
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+}
+.chip:active {
+  background: var(--accent-wash-2);
+}

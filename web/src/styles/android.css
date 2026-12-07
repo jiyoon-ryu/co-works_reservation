@@ -359,3 +359,13 @@
 .os-android .toast .icon {
   display: none;
 }
+
+/* Material 3 suggestion chip: 32dp 높이, 8dp 모서리, 외곽선 */
+.os-android .chip {
+  min-height: 32px;
+  border-radius: 8px;
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  color: var(--text);
+  font-weight: 500;
+}

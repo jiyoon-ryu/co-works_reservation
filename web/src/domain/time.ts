@@ -54,6 +54,15 @@ export const dateLabel = (key: string): string => {
 };
 
 /** 연속된 칸 번호를 "14:00–15:00, 16:00–16:30"처럼 묶는다. */
+/** 오늘을 기준으로 "오늘", "내일", 그 뒤는 "12월 9일"처럼 부른다. */
+export const relativeDay = (today: string, key: string): string => {
+  const diff = Math.round((toDate(key).getTime() - toDate(today).getTime()) / 86_400_000);
+  if (diff === 0) return "오늘";
+  if (diff === 1) return "내일";
+  const d = toDate(key);
+  return `${d.getMonth() + 1}월 ${d.getDate()}일`;
+};
+
 export const groupedRanges = (slots: Iterable<number>): string => {
   const runs: [number, number][] = [];
   for (const x of [...slots].sort((a, b) => a - b)) {

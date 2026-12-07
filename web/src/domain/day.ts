@@ -41,6 +41,30 @@ export const freeSlotsLeft = (bookings: readonly Booking[], date: string, clock:
   return n;
 };
 
+export type FreeStart = { readonly date: string; readonly start: number };
+
+// 빈 시간을 권할 때 새벽은 건너뛴다. 예약은 하루 종일 되지만 "내일 00:00"을 권하진 않는다.
+const SUGGEST_FROM = 18;
+
+/** 날짜 순서대로 1시간 이상 비어 있는 구간마다 시작 칸을 하나씩, 최대 limit개 찾는다. */
+export const nextFreeStarts = (
+  bookings: readonly Booking[],
+  dates: readonly string[],
+  clock: Clock,
+  limit: number,
+): FreeStart[] => {
+  const found: FreeStart[] = [];
+  for (const date of dates) {
+    const day = onDate(bookings, date);
+    const free = (x: number) => x < 48 && !bookingAt(day, x) && !isPastSlot(clock, date, x);
+    for (let x = SUGGEST_FROM; x < 47 && found.length < limit; x++) {
+      if (free(x) && free(x + 1) && (x === SUGGEST_FROM || !free(x - 1)))
+        found.push({ date, start: x });
+    }
+  }
+  return found;
+};
+
 export type HeatLevel = 0 | 1 | 2 | 3 | 4;
 export const heatLevel = (slots: number): HeatLevel => {
   const hours = slots / 2;

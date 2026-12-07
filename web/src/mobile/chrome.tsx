@@ -6,12 +6,15 @@ import { Icon } from "../ui/Icon";
 export const RootTop = ({
   title,
   right,
+  brand = false,
 }: {
   readonly title: string;
   readonly right?: ReactNode;
+  /** 화면 제목이 아니라 서비스 이름이면 OS와 상관없이 굵게 쓴다. */
+  readonly brand?: boolean;
 }) => (
   <header className="m-top large">
-    <h1>{title}</h1>
+    <h1 className={brand ? "brand" : undefined}>{title}</h1>
     <div className="actions-r">{right}</div>
   </header>
 );
