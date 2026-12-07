@@ -182,22 +182,32 @@ web/
 
 [Bun](https://bun.sh)과 JDK 21 이상이 필요합니다(Firebase 에뮬레이터용, macOS는 `brew install openjdk@21`). 운영 Firestore는 건드리지 않고 에뮬레이터만 씁니다.
 
+터미널 1에서 Auth·Firestore 에뮬레이터를 띄웁니다(UI: http://127.0.0.1:4000).
+
 ```bash
 cd web
 bun install
-bun run emulators                         # 터미널 1: Auth·Firestore 에뮬레이터 (UI: http://127.0.0.1:4000)
-bun run seed                              # 터미널 2: minsu22@korea.ac.kr을 슈퍼 관리자로, 예시 예약 몇 건
-VITE_USE_EMULATORS=true bun run dev       # http://localhost:5173
+bun run emulators
+```
+
+터미널 2에서 예시 데이터(`minsu22@korea.ac.kr` 슈퍼 관리자, 예약 몇 건)를 넣고 앱을 띄웁니다(http://localhost:5173). 에뮬레이터를 다시 켜면 데이터가 비므로 `seed`도 다시 실행합니다.
+
+```bash
+cd web
+bun run seed
+VITE_USE_EMULATORS=true bun run dev
 ```
 
 에뮬레이터 모드에서는 로그인 화면에 **개발용 로그인**이 보여, 아무 `@korea.ac.kr` 이메일로 바로 들어갈 수 있습니다. 운영 빌드에는 나오지 않습니다.
 
 ### 검사와 테스트
 
+`check`는 oxlint, oxfmt, 타입 검사, 단위 테스트를, `test:rules`는 에뮬레이터를 띄워 보안 규칙 테스트를, `build`는 `web/dist` 빌드를 돌립니다.
+
 ```bash
-bun run check        # oxlint, oxfmt, 타입체크, 단위 테스트
-bun run test:rules   # 보안 규칙 테스트 (에뮬레이터를 띄웠다 끔)
-bun run build        # web/dist
+bun run check
+bun run test:rules
+bun run build
 ```
 
 PR을 열면 GitHub Actions가 위 세 가지를 돌리고 미리보기 채널에 배포합니다.
