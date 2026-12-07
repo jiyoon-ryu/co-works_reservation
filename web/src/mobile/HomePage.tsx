@@ -19,7 +19,7 @@ import { dataOr } from "../hooks/useWatch";
 import { Avatar } from "../ui/Avatar";
 import { Icon } from "../ui/Icon";
 import { HeatLegend, MonthCalendar } from "../ui/MonthCalendar";
-import { BookingRow } from "../ui/parts";
+import { BookingRow, EmptyState } from "../ui/parts";
 import { Bone, LoadError, RowsSkeleton } from "../ui/Skeleton";
 import { MobileShell, RootTop } from "./chrome";
 
@@ -47,16 +47,15 @@ const FreeSuggestions = ({ clock }: { readonly clock: Clock }) => {
   const soon = useBookingsBetween(clock.today, last);
   const starts = soon.kind === "ready" ? nextFreeStarts(soon.data, days, clock, 3) : [];
   return (
-    <div className="m-card empty-card">
-      <span className="empty-icon">
-        <Icon name="cal" />
-      </span>
-      <b>아직 예약이 없어요</b>
-      <span className="hint">
-        {soon.kind === "ready" && starts.length === 0
+    <EmptyState
+      className="m-card"
+      title="아직 예약이 없어요"
+      body={
+        soon.kind === "ready" && starts.length === 0
           ? "사흘 안에는 1시간 이상 빈 시간이 없어요."
-          : "가장 빠른 빈 시간이에요. 누르면 바로 골라 둘게요."}
-      </span>
+          : "가장 빠른 빈 시간이에요. 누르면 바로 골라 둘게요."
+      }
+    >
       <div className="chips">
         {soon.kind === "loading" && [0, 1, 2].map((i) => <Bone key={i} w={92} h={36} r={999} />)}
         {starts.map((s) => (
@@ -70,7 +69,7 @@ const FreeSuggestions = ({ clock }: { readonly clock: Clock }) => {
           </Link>
         ))}
       </div>
-    </div>
+    </EmptyState>
   );
 };
 

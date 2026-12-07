@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { type Booking, isPastBooking } from "../domain/day";
 import { dayTone } from "../domain/holidays";
@@ -36,6 +37,27 @@ export const BookingRow = ({
     </Link>
   );
 };
+
+export const EmptyState = ({
+  className,
+  title,
+  body,
+  children,
+}: {
+  readonly className: string;
+  readonly title: string;
+  readonly body: string;
+  readonly children?: ReactNode;
+}) => (
+  <div className={`${className} empty-card`}>
+    <span className="empty-icon">
+      <Icon name="cal" />
+    </span>
+    <b>{title}</b>
+    <span className="hint">{body}</span>
+    {children}
+  </div>
+);
 
 type StepperProps = {
   readonly slots: number;

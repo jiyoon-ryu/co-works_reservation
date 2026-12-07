@@ -421,6 +421,9 @@
   gap: 24px;
   align-items: start;
 }
+.d-split.single {
+  grid-template-columns: minmax(0, 720px);
+}
 .card {
   background: var(--surface);
   border: 1px solid var(--line);
