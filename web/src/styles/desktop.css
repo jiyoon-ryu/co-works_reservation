@@ -95,6 +95,15 @@
   flex-direction: column;
   gap: 20px;
 }
+/* 창이 좁으면 요일 열이 숨 수 없을 만큼 줄어 시간이 깨지므로, 월 달력 열을 빼고 주간표에 자리를 준다. */
+@media (max-width: 1199px) {
+  .d-home {
+    grid-template-columns: minmax(0, 1fr) 320px;
+  }
+  .d-side {
+    display: none;
+  }
+}
 .rules {
   display: grid;
   gap: 8px;
@@ -226,8 +235,8 @@
 .slot {
   border-radius: 5px;
   font-size: 12px;
-  line-height: 1.25;
-  padding: 4px 8px;
+  line-height: 1.2;
+  padding: 3px 8px;
   overflow: hidden;
   min-width: 0;
   display: flex;
@@ -249,6 +258,41 @@
   opacity: 0.8;
 }
 .slot .t.one {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 선택 범위 글자는 칸마다 나누지 않고 선택 전체 위에 한 번 얹는다. 클릭과 드래그는 아래 칸이 받는다. */
+.sel-label {
+  z-index: 1;
+  pointer-events: none;
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 4px 8px;
+  color: var(--on-primary);
+  font-size: 12px;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  word-break: keep-all;
+}
+.slot .nw,
+.sel-label .nw {
+  white-space: nowrap;
+}
+.sel-label > :first-child {
+  font-weight: 600;
+}
+.sel-label .d {
+  opacity: 0.8;
+}
+.sel-label.compact {
+  padding: 3px 8px;
+  font-size: 11px;
+  line-height: 1.2;
+}
+.sel-label .one {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

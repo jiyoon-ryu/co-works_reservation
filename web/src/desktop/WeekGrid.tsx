@@ -40,9 +40,9 @@ const at = (row: number | string, col: number) => ({ gridRow: row, gridColumn: c
 /** 좀은 열에서는 시간 범위가 대시 뒤에서 줄을 바꾸도록 끊을 자리를 둔다. */
 const WrappingRange = ({ start, end }: { readonly start: number; readonly end: number }) => (
   <>
-    {slotLabel(start)}–
+    <span className="nw">{slotLabel(start)}–</span>
     <wbr />
-    {slotLabel(end)}
+    <span className="nw">{slotLabel(end)}</span>
   </>
 );
 
@@ -199,8 +199,6 @@ export const WeekGrid = ({
       const id = `${date}-${x}`;
       if (sel && sel.date === date && x >= sel.start && x < sel.end) {
         const first = x === sel.start;
-        const k = x - sel.start;
-        const n = sel.end - sel.start;
         cells.push(
           <button
             type="button"
@@ -212,12 +210,7 @@ export const WeekGrid = ({
             data-x={x}
             onKeyDown={key(date, x)}
             aria-label={`${slotLabel(x)} 선택됨`}
-          >
-            {n === 1 && first && <span className="t one">{rangeLabel(sel.start, sel.end)}</span>}
-            {n > 1 && k === 0 && <span className="t">{slotLabel(sel.start)}–</span>}
-            {n > 1 && k === 1 && <span className="t">{slotLabel(sel.end)}</span>}
-            {n > 2 && k === 2 && <span className="s">{durationLabel(n)}</span>}
-          </button>,
+          />,
         );
       } else if (isPastSlot(clock, date, x)) {
         cells.push(
@@ -239,6 +232,28 @@ export const WeekGrid = ({
         );
       }
       x++;
+    }
+    if (sel && sel.date === date) {
+      const n = sel.end - sel.start;
+      cells.push(
+        <div
+          key={`${date}-sel`}
+          className={n <= 2 ? "sel-label compact" : "sel-label"}
+          style={at(`${sel.start + 1} / span ${n}`, col)}
+          aria-hidden="true"
+        >
+          {n === 1 ? (
+            <span className="one">{rangeLabel(sel.start, sel.end)}</span>
+          ) : (
+            <>
+              <span>
+                <WrappingRange start={sel.start} end={sel.end} />
+              </span>
+              <span className="d">{durationLabel(n)}</span>
+            </>
+          )}
+        </div>,
+      );
     }
   });
   const todayCol = days.indexOf(clock.today);
