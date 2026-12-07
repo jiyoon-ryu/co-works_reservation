@@ -1,4 +1,12 @@
-import { type KeyboardEvent, type ReactNode, useEffect, useRef } from "react";
+import {
+  type FocusEvent,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { type Booking, bookingAt, onDate } from "../domain/day";
 import { dayTone, holidayName } from "../domain/holidays";
 import type { Selection } from "../domain/selection";
@@ -29,35 +37,96 @@ type Props = {
 
 const at = (row: number | string, col: number) => ({ gridRow: row, gridColumn: col });
 
+/** 좀은 열에서는 시간 범위가 대시 뒤에서 줄을 바꾸도록 끊을 자리를 둔다. */
+const WrappingRange = ({ start, end }: { readonly start: number; readonly end: number }) => (
+  <>
+    {slotLabel(start)}–
+    <wbr />
+    {slotLabel(end)}
+  </>
+);
+
+type Tip = { readonly b: Booking; readonly x: number; readonly y: number; readonly left: boolean };
+const TIP_WIDTH = 240;
+const TIP_HEIGHT = 120;
+
+const tipFor = (b: Booking, el: Element): Tip => {
+  const r = el.getBoundingClientRect();
+  const left = r.right + 8 + TIP_WIDTH > window.innerWidth;
+  return {
+    b,
+    x: left ? r.left - 8 : r.right + 8,
+    y: Math.max(8, Math.min(r.top, window.innerHeight - TIP_HEIGHT)),
+    left,
+  };
+};
+
+const BookingTip = ({ tip, uid }: { readonly tip: Tip; readonly uid: string }) => {
+  const { b } = tip;
+  return (
+    <div
+      className="wg-tip"
+      role="tooltip"
+      style={{
+        top: tip.y,
+        left: tip.x,
+        maxWidth: TIP_WIDTH,
+        transform: tip.left ? "translateX(-100%)" : undefined,
+      }}
+    >
+      <b>{b.uid === uid ? "내 예약" : `${b.maskedName}님의 예약`}</b>
+      <span>
+        {dateLabel(b.date)} {rangeLabel(b.start, b.end)}
+      </span>
+      <span className="muted">{durationLabel(b.end - b.start)}</span>
+      <span>{b.purpose}</span>
+    </div>
+  );
+};
+
 const BookingBlock = ({
   b,
   col,
   mine,
   active,
   onClick,
+  onTip,
 }: {
   readonly b: Booking;
   readonly col: number;
   readonly mine: boolean;
   readonly active: boolean;
   readonly onClick: () => void;
+  readonly onTip: (tip: Tip | null) => void;
 }) => {
   const n = b.end - b.start;
   const who = mine ? "내 예약" : b.maskedName;
+  const show = (e: PointerEvent | FocusEvent) => onTip(tipFor(b, e.currentTarget));
   return (
     <button
       type="button"
       className={`slot ${mine ? "slot-mine" : "slot-res"} ${active ? "active" : ""}`}
       style={at(`${b.start + 1} / span ${n}`, col)}
       onClick={onClick}
-      aria-label={`${dateLabel(b.date)} ${rangeLabel(b.start, b.end)} ${who}`}
+      onPointerEnter={show}
+      onPointerLeave={() => onTip(null)}
+      onFocus={show}
+      onBlur={() => onTip(null)}
+      aria-label={`${dateLabel(b.date)} ${rangeLabel(b.start, b.end)} ${who}, ${b.purpose}`}
     >
-      <span className="t">
-        {who}
-        {n < 2 && ` · ${rangeLabel(b.start, b.end)}`}
-      </span>
-      {n >= 2 && <span className="s">{rangeLabel(b.start, b.end)}</span>}
-      {n >= 3 && <span className="s">{b.purpose}</span>}
+      {n < 2 ? (
+        <span className="t one">
+          {slotLabel(b.start)} {who}
+        </span>
+      ) : (
+        <>
+          <span className="t">{who}</span>
+          <span className="s">
+            <WrappingRange start={b.start} end={b.end} />
+          </span>
+          <span className="s">{b.purpose}</span>
+        </>
+      )}
     </button>
   );
 };
@@ -75,6 +144,7 @@ export const WeekGrid = ({
   placeholder,
 }: Props) => {
   const scroller = useRef<HTMLDivElement>(null);
+  const [tip, setTip] = useState<Tip | null>(null);
   useEffect(() => {
     if (scroller.current) scroller.current.scrollTop = 16 * 26;
   }, []);
@@ -120,6 +190,7 @@ export const WeekGrid = ({
             mine={b.uid === uid}
             active={b.id === activeId}
             onClick={() => onBooking(b)}
+            onTip={setTip}
           />,
         );
         x = b.end;
@@ -128,6 +199,8 @@ export const WeekGrid = ({
       const id = `${date}-${x}`;
       if (sel && sel.date === date && x >= sel.start && x < sel.end) {
         const first = x === sel.start;
+        const k = x - sel.start;
+        const n = sel.end - sel.start;
         cells.push(
           <button
             type="button"
@@ -140,8 +213,10 @@ export const WeekGrid = ({
             onKeyDown={key(date, x)}
             aria-label={`${slotLabel(x)} 선택됨`}
           >
-            {first && <span className="t">{rangeLabel(sel.start, sel.end)}</span>}
-            {x === sel.start + 1 && <span className="s">{durationLabel(sel.end - sel.start)}</span>}
+            {n === 1 && first && <span className="t one">{rangeLabel(sel.start, sel.end)}</span>}
+            {n > 1 && k === 0 && <span className="t">{slotLabel(sel.start)}–</span>}
+            {n > 1 && k === 1 && <span className="t">{slotLabel(sel.end)}</span>}
+            {n > 2 && k === 2 && <span className="s">{durationLabel(n)}</span>}
           </button>,
         );
       } else if (isPastSlot(clock, date, x)) {
@@ -193,11 +268,17 @@ export const WeekGrid = ({
           </div>
         ))}
       </div>
-      <div className="wg-scroll" ref={scroller} aria-busy={placeholder === "loading"}>
+      <div
+        className="wg-scroll"
+        ref={scroller}
+        aria-busy={placeholder === "loading"}
+        onScroll={() => setTip(null)}
+      >
         <div className={drag.dragging ? "wg dragging" : "wg"} onPointerDown={drag.onPointerDown}>
           {cells}
         </div>
       </div>
+      {tip && !drag.dragging && <BookingTip tip={tip} uid={uid} />}
     </>
   );
 };

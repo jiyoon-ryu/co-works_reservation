@@ -236,19 +236,45 @@
   align-items: flex-start;
   text-align: left;
 }
+.slot .t,
+.slot .s {
+  max-width: 100%;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
 .slot .t {
   font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
 }
 .slot .s {
   opacity: 0.8;
+}
+.slot .t.one {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 100%;
+}
+.wg-tip {
+  position: fixed;
+  z-index: 30;
+  width: max-content;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+.wg-tip b {
+  font-size: 14px;
+}
+.wg-tip .muted {
+  color: var(--muted);
 }
 .slot-free {
   background: var(--h0);
