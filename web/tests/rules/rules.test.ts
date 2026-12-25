@@ -132,13 +132,17 @@ describe("예약 만들기", () => {
     await assertFails(outsider.firestore().doc("bookings/any").get());
   });
 
-  test("로그인하지 않으면 찬 칸만 일주일치까지 볼 수 있다", async () => {
+  test("로그인하지 않으면 오늘부터 찬 칸만 일주일치까지 볼 수 있다", async () => {
     await book(ku("minsu"), "minsu", "b1", tomorrow(20, 24));
     const anon = env.unauthenticatedContext().firestore();
     const slots = anon.collection("slots").where("date", ">=", TOMORROW);
     await assertSucceeds(slots.limit(336).get());
     await assertFails(slots.limit(337).get());
     await assertFails(slots.get());
+    const from = (date: string) => anon.collection("slots").where("date", ">=", date).limit(336);
+    await assertSucceeds(from(kstDate(0)).get());
+    await assertFails(from(YESTERDAY).get());
+    await assertFails(anon.collection("slots").limit(336).get());
     await assertFails(anon.collection("bookings").limit(1).get());
     await assertFails(anon.doc("bookingDetails/b1").get());
     await assertFails(anon.doc(`slots/${slotKey(TOMORROW, 20)}`).delete());
@@ -157,10 +161,30 @@ describe("예약 만들기", () => {
     await assertFails(book(ku("minsu"), "minsu", "b1", tomorrow(20, 24), { skip: [22] }));
   });
 
+  test("예약자 정보 없이는 예약되지 않는다", async () => {
+    const db = ku("minsu");
+    const batch = db.batch();
+    batch.set(db.doc("bookings/b1"), bookingDoc(tomorrow(20, 21), "minsu"));
+    batch.set(db.doc(`slots/${slotKey(TOMORROW, 20)}`), {
+      bookingId: "b1",
+      uid: "minsu",
+      date: TOMORROW,
+      slot: 20,
+      q: 0,
+    });
+    batch.set(db.doc(claimKey("minsu", TOMORROW)), {
+      uid: "minsu",
+      date: TOMORROW,
+      held: heldList([20]),
+    });
+    await assertFails(batch.commit());
+  });
+
   test("하루 한도 자리 없이 칸만 만들면 예약되지 않는다", async () => {
     const db = ku("minsu");
     const batch = db.batch();
     batch.set(db.doc("bookings/b1"), bookingDoc(tomorrow(20, 21), "minsu"));
+    batch.set(db.doc("bookingDetails/b1"), detailsDoc("minsu"));
     batch.set(db.doc(`slots/${slotKey(TOMORROW, 20)}`), {
       bookingId: "b1",
       uid: "minsu",
@@ -233,6 +257,7 @@ describe("하루 6시간 합산", () => {
     const db = ku("minsu");
     const batch = db.batch();
     batch.set(db.doc("bookings/b3"), bookingDoc(tomorrow(40, 41), "minsu"));
+    batch.set(db.doc("bookingDetails/b3"), detailsDoc("minsu"));
     batch.set(db.doc(`slots/${slotKey(TOMORROW, 40)}`), {
       bookingId: "b3",
       uid: "minsu",

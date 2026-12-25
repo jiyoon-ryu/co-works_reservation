@@ -96,23 +96,25 @@ export const watchBookingsBetween = (
     onError,
   );
 
-/** 로그인 없이 볼 수 있는 일주일치 예약 현황. 규칙이 이 개수를 넘는 조회를 막는다. */
+/** 로그인 없이 볼 수 있는 일주일치 예약 현황. 규칙이 이 개수를 넘거나 오늘 이전을 묻는 조회를 막는다. */
 export const watchTakenInWeek = (
   from: string,
   to: string,
   onData: (b: Booking[]) => void,
   onError: OnError,
-): Unsubscribe =>
-  listenQuery(
+): Unsubscribe => {
+  const { today } = seoulClock(new Date());
+  return listenQuery(
     query(
       collection(db, "slots"),
-      where("date", ">=", from),
+      where("date", ">=", from < today ? today : from),
       where("date", "<=", to),
       limit(7 * SLOTS_PER_DAY),
     ),
     (snap) => onData(bookingsFromSlots(parseDocs(takenSlotSchema, snap.docs))),
     onError,
   );
+};
 
 export const watchMyBookings = (
   uid: string,

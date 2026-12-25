@@ -30,6 +30,11 @@ service cloud.firestore {
       return kuUser() && get(/databases/$(database)/documents/meta/roles).data.superEmail == myEmail();
     }
 
+    function twoDigits(n) { return n < 10 ? '0' + string(n) : string(n); }
+    function koreaToday() {
+      let t = request.time + duration.value(9, 'h');
+      return string(t.year()) + '-' + twoDigits(t.month()) + '-' + twoDigits(t.day());
+    }
     function slotId(date, s) { return date + '_' + (s < 10 ? '0' + string(s) : string(s)); }
     function slotTime(date, s) {
       let d = date.split('-');
@@ -116,7 +121,8 @@ service cloud.firestore {
       allow read: if kuUser();
       allow create: if kuUser() && validBooking(request.resource.data)
         && slotTime(request.resource.data.date, request.resource.data.start) > request.time
-        && allCovered(id, request.resource.data);
+        && allCovered(id, request.resource.data)
+        && existsAfter(/databases/$(database)/documents/bookingDetails/$(id));
       // 본인은 예약을 줄이기만 할 수 있고, 빠지는 칸은 아직 시작하지 않은 시간이어야 한다.
       allow update: if kuUser() && resource.data.uid == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['start', 'end'])
@@ -136,9 +142,10 @@ service cloud.firestore {
 
     match /slots/{sid} {
       // 어느 칸이 찼는지는 로그인 없이도 볼 수 있다. 카카오톡 안에서는 Google 로그인이 막히기 때문이다.
-      // 이름과 목적은 bookings에만 있어 학교 계정만 읽는다. 로그인하지 않은 조회는 한 번에 일주일치(7일 × 48칸)까지다.
+      // 이름과 목적은 bookings에만 있어 학교 계정만 읽는다. 로그인하지 않은 조회는 오늘부터, 한 번에 일주일치(7일 × 48칸)까지다.
+      // 칸에는 uid가 있어, 지난 기록까지 열면 한 사람의 이용 내역을 이어 볼 수 있다.
       allow get: if kuUser();
-      allow list: if kuUser() || request.query.limit <= 336;
+      allow list: if kuUser() || (request.query.limit <= 336 && resource.data.date >= koreaToday());
       allow create: if kuUser()
         && request.resource.data.keys().hasOnly(['bookingId', 'uid', 'date', 'slot', 'q'])
         && request.resource.data.uid == request.auth.uid
