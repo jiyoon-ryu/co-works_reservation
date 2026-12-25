@@ -12,6 +12,9 @@ import { maskName, seoulClock } from "../src/domain/time";
  *
  *   bun scripts/migrate-legacy.ts            # 무엇을 옮길지 보여 주기만 한다
  *   bun scripts/migrate-legacy.ts --apply    # 실제로 쓴다
+ *   bun scripts/migrate-legacy.ts --undo     # 옮긴 예약을 새 앱에서 모두 지운다 (기존 예약은 그대로)
+ *
+ * 옮긴 예약은 migrations/{id}에 남겨, 다시 실행해도 그사이 취소된 예약을 되살리지 않는다.
  *
  * 운영에 쓸 때는 GOOGLE_APPLICATION_CREDENTIALS로 서비스 계정 키를 지정한다.
  * 에뮬레이터에 쓸 때는 FIRESTORE_EMULATOR_HOST=127.0.0.1:8080을 지정한다.
@@ -34,6 +37,21 @@ const db = getFirestore();
 const today = seoulClock(new Date()).today;
 const hourToSlot = (hhmm: string): number => Number(hhmm.slice(0, 2)) * 2;
 
+if (process.argv.includes("--undo")) {
+  const moved = await db.collection("migrations").get();
+  for (const { id, ref } of moved.docs) {
+    const slots = await db.collection("slots").where("bookingId", "==", id).get();
+    const batch = db.batch();
+    for (const slot of slots.docs) batch.delete(slot.ref);
+    batch.delete(db.doc(`bookings/${id}`));
+    batch.delete(db.doc(`bookingDetails/${id}`));
+    batch.delete(ref);
+    await batch.commit();
+  }
+  console.log(`옮긴 예약 ${moved.size}건을 새 앱에서 지웠어요.`);
+  process.exit(0);
+}
+
 const snap = await db.collection("reservations").where("date", ">=", today).get();
 let moved = 0;
 for (const doc of snap.docs) {
@@ -45,7 +63,16 @@ for (const doc of snap.docs) {
   const r = parsed.data;
   const start = hourToSlot(r.time);
   const end = r.endTime === "00:00" ? 48 : hourToSlot(r.endTime);
+  if (start >= end || end > 48) {
+    console.warn(`건너뜀 ${doc.id}: 시간이 맞지 않음 (${r.time}-${r.endTime})`);
+    continue;
+  }
   const id = `legacy-${doc.id}`;
+  const marker = db.doc(`migrations/${id}`);
+  if ((await marker.get()).exists) {
+    console.log(`건너뜀 ${doc.id}: 이미 옮겼음`);
+    continue;
+  }
   const uid = id;
   const label = `${r.date} ${r.time}-${r.endTime} ${maskName(r.name)} → bookings/${id}`;
   if (!apply) {
@@ -53,6 +80,7 @@ for (const doc of snap.docs) {
     continue;
   }
   const batch = db.batch();
+  batch.create(marker, { at: FieldValue.serverTimestamp() });
   batch.set(db.doc(`bookings/${id}`), {
     date: r.date,
     start,
