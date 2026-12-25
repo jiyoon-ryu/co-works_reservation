@@ -1,5 +1,6 @@
 {
   "projects": {
-    "default": "co-works-reservation-system"
+    "default": "co-works-reservation-system",
+    "test": "coworks-test"
   }
 }

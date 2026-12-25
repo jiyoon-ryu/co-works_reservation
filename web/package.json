@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "deploy:test": "VITE_FIREBASE_ENV=test bun run build && firebase deploy --project test --only firestore:rules,hosting",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint --type-aware --deny-warnings",
