@@ -36,7 +36,7 @@ export const BookSheet = ({ sel, onClose, onBooked }: Props) => {
   };
 
   return (
-    <Sheet title="예약 확인" onClose={onClose}>
+    <Sheet title="이 시간으로 예약할까요?" onClose={onClose}>
       <Summary
         rows={[
           ["cal", dateLabel(sel.date)],

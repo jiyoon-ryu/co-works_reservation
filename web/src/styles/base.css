@@ -4,31 +4,34 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 40px;
-  padding: 0 16px;
+  height: 44px;
+  padding: 0 18px;
   border-radius: var(--radius-sm);
   font-weight: 600;
-  font-size: 14px;
+  font-size: 15px;
   border: 1px solid transparent;
   white-space: nowrap;
   transition:
     background-color 0.15s,
+    transform 0.15s,
     opacity 0.15s;
   text-decoration: none;
 }
+.btn:active:not([disabled]) {
+  transform: scale(0.98);
+}
 .btn-primary {
-  background: var(--primary);
-  color: var(--on-primary);
+  background: var(--cta);
+  color: var(--on-cta);
 }
 .btn-primary:hover {
-  background: var(--primary-hover);
+  background: var(--cta-hover);
 }
 .btn-secondary {
-  background: var(--surface);
-  border-color: var(--line-strong);
+  background: var(--h0);
 }
 .btn-secondary:hover {
-  background: var(--surface-2);
+  background: var(--h1);
 }
 .btn-ghost {
   color: var(--muted);
@@ -45,25 +48,25 @@
   opacity: 0.9;
 }
 .btn-danger-quiet {
-  background: var(--surface);
-  border-color: var(--line-strong);
+  background: var(--danger-wash);
   color: var(--danger);
 }
 .btn-danger-quiet:hover {
-  background: var(--danger-wash);
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
 }
 .btn[disabled] {
   opacity: 0.4;
   cursor: not-allowed;
 }
 .btn-sm {
-  height: 32px;
-  padding: 0 12px;
-  font-size: 13px;
+  height: 36px;
+  padding: 0 14px;
+  font-size: 14px;
+  border-radius: 10px;
 }
 .btn-lg {
-  height: 52px;
-  font-size: 16px;
+  height: 56px;
+  font-size: 17px;
   border-radius: var(--radius);
 }
 .btn-block {
@@ -113,62 +116,58 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  border: 1px solid var(--line-strong);
-  background: var(--surface);
-  border-radius: 10px;
-  padding: 2px;
+  background: var(--h0);
+  border-radius: var(--radius-sm);
+  padding: 4px;
 }
 .stepper button {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   display: grid;
   place-items: center;
-  border-radius: 8px;
+  border-radius: 10px;
 }
 .stepper button:hover:not([disabled]) {
-  background: var(--surface-2);
+  background: var(--h1);
 }
 .stepper button[disabled] {
   opacity: 0.3;
   cursor: not-allowed;
 }
 .stepper output {
+  flex: 1;
   min-width: 92px;
   text-align: center;
   font-weight: 700;
-  font-size: 15px;
+  font-size: 17px;
 }
 
 /* form */
 .field {
   display: grid;
-  gap: 6px;
+  gap: 8px;
 }
 .label {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--muted);
 }
 .input,
 .textarea {
   width: 100%;
-  border: 1px solid var(--line-strong);
-  background: var(--surface);
+  border: 1px solid transparent;
+  background: var(--h0);
   border-radius: var(--radius-sm);
-  padding: 10px 12px;
-  font-size: 15px;
+  padding: 12px 16px;
+  font-size: 16px;
 }
 .input {
-  height: 44px;
+  height: 50px;
 }
 .textarea {
   min-height: 84px;
   resize: vertical;
   line-height: 1.45;
-}
-.input[readonly] {
-  background: var(--surface-2);
-  color: var(--muted);
 }
 .input::placeholder,
 .textarea::placeholder {
@@ -177,6 +176,7 @@
 .hint {
   font-size: 13px;
   color: var(--muted);
+  word-break: keep-all;
 }
 .sid-row {
   display: flex;
@@ -192,15 +192,6 @@
 .hint-danger {
   font-size: 13px;
   color: var(--danger);
-}
-.dur-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.dur-row .range {
-  font-weight: 600;
 }
 
 /* calendar */
@@ -228,7 +219,7 @@
   margin-bottom: 8px;
 }
 .cal-head h2 {
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 700;
 }
 .cal-head .nav-btns {
@@ -306,13 +297,14 @@ button.day:hover {
 }
 .cal.big .day {
   aspect-ratio: auto;
-  height: 48px;
+  height: 44px;
   font-size: 15px;
   border-radius: 10px;
 }
 .cal.big .day .num {
-  width: 34px;
-  height: 34px;
+  width: min(34px, 100%);
+  height: auto;
+  aspect-ratio: 1;
 }
 
 .conn-banner {
@@ -362,16 +354,45 @@ button.day:hover {
   align-items: flex-start;
   gap: 4px;
 }
-.empty-card .empty-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
+.empty-card b {
+  font-size: 20px;
+  line-height: 1.4;
+}
+
+/* 다음 예약: 언제인지를 문장으로 가장 크게 말하고, 나머지는 작게 둔다. */
+.next-card {
   display: grid;
-  place-items: center;
-  background: var(--accent-wash);
-  color: var(--accent);
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
+  row-gap: 2px;
+  color: var(--text);
+  text-decoration: none;
+  transition:
+    background-color 0.15s,
+    transform 0.15s;
+}
+.next-card > :not(.chev) {
+  grid-column: 1;
+}
+.next-card .headline {
+  font-size: 22px;
+  line-height: 1.4;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  word-break: keep-all;
+  text-wrap: balance;
   margin-bottom: 6px;
 }
-.empty-card b {
-  font-size: 17px;
+.next-card .meta {
+  font-size: 15px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.next-card .chev {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  align-self: center;
+  color: var(--muted);
 }

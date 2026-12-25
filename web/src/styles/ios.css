@@ -8,7 +8,7 @@
   --sep: rgba(60, 60, 67, 0.18);
   --label2: rgba(60, 60, 67, 0.6);
   --tint: #9b1c31;
-  --ios-red: #ff3b30;
+  --ios-red: #d70015;
   --glass: rgba(255, 255, 255, 0.62);
   --glass-hi: rgba(255, 255, 255, 0.95);
   --glass-edge: rgba(0, 0, 0, 0.16);
@@ -127,28 +127,26 @@
   height: 26px;
 }
 .os-ios .section-title {
-  font-size: 13px;
-  font-weight: 400;
-  color: var(--label2);
-  margin: 0 0 6px 20px;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin: 12px 0 10px 4px;
 }
 .os-ios .list {
   background: var(--m-surface);
-  border: 0;
   border-radius: 24px;
+  padding: 0;
 }
 .os-ios .row {
   min-height: 64px;
-  padding: 12px 20px;
-}
-.os-ios .row + .row {
-  border-top: 0;
+  padding: 16px 20px;
+  border-radius: 0;
 }
 .os-ios .row + .row::before {
   content: "";
   position: absolute;
   top: 0;
-  left: 78px;
+  left: 20px;
   right: 20px;
   height: 0.5px;
   background: var(--sep);
@@ -167,7 +165,10 @@
 }
 .os-ios .m-card {
   border-radius: 24px;
-  padding: 18px;
+  padding: 20px;
+}
+.os-ios .next-card:active {
+  transform: scale(0.98);
 }
 .os-ios .btn {
   border-radius: 999px;
@@ -175,10 +176,10 @@
   font-weight: 600;
 }
 .os-ios .btn-lg {
-  height: 52px;
+  height: 54px;
 }
 .os-ios .btn-sm {
-  height: 32px;
+  height: 36px;
   font-size: 15px;
   padding: 0 14px;
 }
@@ -268,10 +269,8 @@
   background: rgba(120, 120, 128, 0.4);
 }
 .os-ios .label {
-  font-size: 13px;
-  font-weight: 400;
-  color: var(--label2);
-  padding-left: 16px;
+  font-size: 15px;
+  padding-left: 4px;
 }
 .os-ios .input,
 .os-ios .textarea {
@@ -283,6 +282,7 @@
 }
 .os-ios .chip {
   border: 0;
+  border-radius: 999px;
   background: var(--fill);
   font-size: 15px;
 }

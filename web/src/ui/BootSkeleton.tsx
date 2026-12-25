@@ -1,4 +1,4 @@
-import { Bone, LoadingNote, RowsSkeleton } from "./Skeleton";
+import { Bone, LoadingNote, NextSkeleton } from "./Skeleton";
 
 const LABEL = "코웍스를 여는 중이에요";
 
@@ -59,12 +59,13 @@ export const MobileBoot = () => (
   <div className="m-shell no-tab" aria-busy="true">
     <LoadingNote label={LABEL} />
     <header className="m-top large" aria-hidden="true">
-      <h1>코웍스</h1>
+      <h1 className="brand">코웍스</h1>
       <div className="actions-r">
         <Bone w={38} h={38} r="50%" />
       </div>
     </header>
     <div className="m-body" aria-hidden="true">
+      <NextSkeleton label={LABEL} />
       <section className="m-card">
         <Bone w={120} h={20} />
         <div className="sk-cal">
@@ -73,11 +74,7 @@ export const MobileBoot = () => (
           ))}
         </div>
       </section>
-      <Bone h={50} r={14} />
-      <section>
-        <div className="section-title">다가오는 내 예약</div>
-        <RowsSkeleton rows={2} label={LABEL} />
-      </section>
+      <Bone h={54} r={999} />
     </div>
   </div>
 );

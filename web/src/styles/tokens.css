@@ -1,15 +1,19 @@
 :root {
   color-scheme: light dark;
-  --bg: #f7f7f8;
+  --bg: #f2f4f6;
   --surface: #fff;
-  --surface-2: #f4f4f5;
-  --line: #e4e4e7;
-  --line-strong: #d4d4d8;
-  --text: #18181b;
-  --muted: #63636b;
-  --primary: #18181b;
+  --surface-2: #f2f4f6;
+  --line: #e5e8eb;
+  --line-strong: #d1d6db;
+  --text: #191f28;
+  --muted: #5b6572;
+  /* 선택한 칸과 오늘 날짜처럼 상태를 나타내는 진한 색. */
+  --primary: #191f28;
   --on-primary: #fff;
-  --primary-hover: #2f2f35;
+  /* 화면마다 하나뿐인 주요 버튼. */
+  --cta: #9b1c31;
+  --on-cta: #fff;
+  --cta-hover: #84162a;
   --accent: #9b1c31;
   --accent-wash: rgba(155, 28, 49, 0.08);
   --accent-wash-2: rgba(155, 28, 49, 0.14);
@@ -18,36 +22,39 @@
   --danger-wash: rgba(180, 35, 24, 0.08);
   --sun: #a01018;
   --sat: #1e40af;
-  --h0: #efeff1;
-  --h1: #e1e1e5;
-  --h2: #c9c9cf;
-  --h3: #71717a;
-  --h4: #3f3f46;
-  --i2: #18181b;
+  --h0: #eef0f3;
+  --h1: #e2e6ea;
+  --h2: #c9cfd6;
+  --h3: #6b7684;
+  --h4: #333d4b;
+  --i2: #191f28;
   --i4: #fff;
   /* 달력 붐빔 5단계. 일요일·공휴일 빨강, 토요일 파랑 글자와 겹치지 않게 무채색으로 두고, 가장 진한 칸에서도 글자가 읽히게 한다. */
-  --c0: #f4f4f5;
-  --c1: #e4e4e7;
-  --c2: #d4d4d8;
-  --c3: #bcbcc4;
-  --c4: #a1a1aa;
+  --c0: #f2f4f6;
+  --c1: #e2e6ea;
+  --c2: #d1d6db;
+  --c3: #b8c0c8;
+  --c4: #9da7b2;
   --focus: #2563eb;
-  --radius: 12px;
-  --radius-sm: 8px;
+  --radius: 16px;
+  --radius-sm: 12px;
+  --radius-card: 20px;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 10px 30px rgba(0, 0, 0, 0.08);
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #0c0c0e;
-    --surface: #141417;
-    --surface-2: #1c1c20;
-    --line: #27272c;
-    --line-strong: #3a3a40;
+    --surface: #18181c;
+    --surface-2: #232328;
+    --line: #2a2a30;
+    --line-strong: #3a3a42;
     --text: #f2f2f4;
     --muted: #a1a1aa;
     --primary: #f2f2f4;
     --on-primary: #141417;
-    --primary-hover: #d9d9de;
+    --cta: #c2344c;
+    --on-cta: #fff;
+    --cta-hover: #ad2b42;
     --accent: #f07a8c;
     --accent-wash: rgba(240, 122, 140, 0.12);
     --accent-wash-2: rgba(240, 122, 140, 0.2);
@@ -56,14 +63,14 @@
     --danger-wash: rgba(249, 112, 102, 0.12);
     --sun: #ff8a8a;
     --sat: #8fb4ff;
-    --h0: #1c1c20;
-    --h1: #27272c;
+    --h0: #222227;
+    --h1: #2b2b31;
     --h2: #3c3c43;
     --h3: #a1a1aa;
     --h4: #d4d4d8;
     --i2: #f2f2f4;
     --i4: #141417;
-    --c0: #1c1c20;
+    --c0: #222227;
     --c1: #2a2a30;
     --c2: #3a3a42;
     --c3: #4e4e58;

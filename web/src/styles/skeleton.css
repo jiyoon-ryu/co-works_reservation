@@ -55,14 +55,17 @@
 .sk-row {
   pointer-events: none;
 }
-.sk-row .datebox,
 .sk-row .main {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 12px;
 }
-.sk-row .datebox {
-  align-items: center;
+.sk-next {
+  min-height: 126px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
 }
 .sk-detail .sk-lines {
   display: flex;

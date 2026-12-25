@@ -54,7 +54,8 @@
 }
 .dialog p {
   color: var(--muted);
-  font-size: 14px;
+  font-size: 15px;
+  word-break: keep-all;
 }
 .dialog .row-actions {
   display: flex;

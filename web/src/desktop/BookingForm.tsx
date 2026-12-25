@@ -51,15 +51,16 @@ export const BookingForm = ({
   return (
     <div className="stack">
       <div>
-        <h2 className="p-title">새 예약</h2>
-        <p className="p-sub">{dateLabel(sel.date)}</p>
+        <h2 className="p-title">
+          {dateLabel(sel.date)}
+          <br />
+          {rangeLabel(sel.start, sel.end)}
+        </h2>
+        <p className="p-sub">{me.name} 이름으로 예약해요.</p>
       </div>
       <div className="field">
         <span className="label">이용 시간</span>
-        <div className="dur-row">
-          <Stepper slots={n} canGrow={growBlock === null} onStep={onStep} />
-          <span className="range">{rangeLabel(sel.start, sel.end)}</span>
-        </div>
+        <Stepper slots={n} canGrow={growBlock === null} onStep={onStep} />
         {block ? (
           <p className="hint-danger" role="status">
             {blockMessage(block)}
@@ -68,14 +69,9 @@ export const BookingForm = ({
           <p className="hint">{blockMessage(growBlock)}</p>
         ) : (
           <p className="hint">
-            그리드에서 끝나는 칸을 누르거나 드래그해도 바뀌어요. 이날 남은 한도{" "}
-            {durationLabel(Math.max(0, MAX_SLOTS - usedToday))}.
+            이날 {durationLabel(Math.max(0, MAX_SLOTS - usedToday))}까지 예약할 수 있어요.
           </p>
         )}
-      </div>
-      <div className="field">
-        <span className="label">예약자</span>
-        <input className="input" readOnly value={`${me.name} · ${me.email}`} aria-label="예약자" />
       </div>
       <div className="field">
         <label className="label" htmlFor="sid">

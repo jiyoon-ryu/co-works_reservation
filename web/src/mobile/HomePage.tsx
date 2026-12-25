@@ -1,44 +1,16 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useSignedIn } from "../auth/session";
-import { type Booking, byTime, isPastBooking, nextFreeStarts } from "../domain/day";
-import {
-  addDays,
-  addMonths,
-  type Clock,
-  dateLabel,
-  durationLabel,
-  monthStart,
-  rangeLabel,
-  relativeDay,
-  slotLabel,
-} from "../domain/time";
+import { byTime, isPastBooking, nextFreeStarts } from "../domain/day";
+import { addDays, addMonths, type Clock, monthStart, relativeDay, slotLabel } from "../domain/time";
 import { useClock } from "../hooks/env";
 import { useBookingsBetween, useMyBookings, useVisibleBookings } from "../hooks/useBookings";
 import { dataOr } from "../hooks/useWatch";
 import { Avatar } from "../ui/Avatar";
-import { Icon } from "../ui/Icon";
 import { HeatLegend, MonthCalendar } from "../ui/MonthCalendar";
-import { BookingRow, EmptyState } from "../ui/parts";
-import { Bone, LoadError, RowsSkeleton } from "../ui/Skeleton";
+import { EmptyState, NextBooking } from "../ui/parts";
+import { Bone, LoadError, NextSkeleton } from "../ui/Skeleton";
 import { MobileShell, RootTop } from "./chrome";
-
-const whenLabel = (clock: Clock, b: Booking): string => {
-  if (b.date === clock.today && b.start < clock.firstOpenSlot) return "지금 이용 중";
-  return `${relativeDay(clock.today, b.date)} ${slotLabel(b.start)} 시작`;
-};
-
-const NextBooking = ({ b, clock }: { readonly b: Booking; readonly clock: Clock }) => (
-  <Link className="m-card next-card" to={`/my/${b.id}`}>
-    <span className="when">{whenLabel(clock, b)}</span>
-    <b className="range">{rangeLabel(b.start, b.end)}</b>
-    <span className="meta">
-      {dateLabel(b.date)} · {durationLabel(b.end - b.start)}
-    </span>
-    <span className="meta">{b.purpose}</span>
-    <Icon name="chevR" className="icon chev" />
-  </Link>
-);
 
 /** 예약이 없을 때 사흘 안의 가장 빠른 빈 시간을 권한다. 누르면 그 시간이 잡힌 채로 하루 화면이 열린다. */
 const FreeSuggestions = ({ clock }: { readonly clock: Clock }) => {
@@ -49,11 +21,11 @@ const FreeSuggestions = ({ clock }: { readonly clock: Clock }) => {
   return (
     <EmptyState
       className="m-card"
-      title="아직 예약이 없어요"
+      title="언제 예약할까요?"
       body={
         soon.kind === "ready" && starts.length === 0
           ? "사흘 안에는 1시간 이상 빈 시간이 없어요."
-          : "가장 빠른 빈 시간이에요. 누르면 바로 골라 둘게요."
+          : "가장 빠른 빈 시간이에요."
       }
     >
       <div className="chips">
@@ -82,8 +54,7 @@ export const MobileHome = () => {
   const mine = useMyBookings(me.uid);
   const upcoming = dataOr(mine, [])
     .filter((b) => !isPastBooking(clock, b))
-    .toSorted(byTime)
-    .slice(0, 3);
+    .toSorted(byTime);
   const [next, ...more] = upcoming;
 
   return (
@@ -98,6 +69,24 @@ export const MobileHome = () => {
         }
       />
       <div className="m-body">
+        <section className="stack" style={{ gap: 4 }}>
+          {mine.kind === "loading" ? (
+            <NextSkeleton label="내 예약을 불러오는 중이에요" />
+          ) : mine.kind === "error" ? (
+            <LoadError message="내 예약을 불러오지 못했어요." retry={mine.retry} />
+          ) : next ? (
+            <>
+              <NextBooking className="m-card next-card" b={next} clock={clock} />
+              {more.length > 0 && (
+                <Link className="btn btn-ghost next-more" to="/my">
+                  예약 {more.length}건 더 보기
+                </Link>
+              )}
+            </>
+          ) : (
+            <FreeSuggestions clock={clock} />
+          )}
+        </section>
         <section className="m-card">
           <MonthCalendar
             big
@@ -118,27 +107,6 @@ export const MobileHome = () => {
         <Link className="btn btn-primary btn-lg btn-block" to={`/day/${clock.today}`}>
           오늘 시간 보기
         </Link>
-        <section className="stack" style={{ gap: 12 }}>
-          <div className="section-title">{next ? "다음 예약" : "다가오는 내 예약"}</div>
-          {mine.kind === "loading" ? (
-            <RowsSkeleton rows={2} label="내 예약을 불러오는 중이에요" />
-          ) : mine.kind === "error" ? (
-            <LoadError message="내 예약을 불러오지 못했어요." retry={mine.retry} />
-          ) : next ? (
-            <>
-              <NextBooking b={next} clock={clock} />
-              {more.length > 0 && (
-                <div className="list">
-                  {more.map((b) => (
-                    <BookingRow key={b.id} b={b} to={`/my/${b.id}`} clock={clock} />
-                  ))}
-                </div>
-              )}
-            </>
-          ) : (
-            <FreeSuggestions clock={clock} />
-          )}
-        </section>
       </div>
     </MobileShell>
   );

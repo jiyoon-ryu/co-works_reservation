@@ -55,17 +55,24 @@ export const RowsSkeleton = ({
       const [main, sub] = WIDTHS[i % WIDTHS.length] ?? WIDTHS[0];
       return (
         <div key={i} className="row sk-row" aria-hidden="true">
-          <div className="datebox">
-            <Bone w={30} h={9} />
-            <Bone w={22} h={20} r={6} />
-          </div>
           <div className="main">
-            <Bone w={main} h={14} />
-            <Bone w={sub} h={11} />
+            <Bone w={main} h={16} />
+            <Bone w={sub} h={12} />
+            <Bone w={main} h={11} />
           </div>
         </div>
       );
     })}
+  </div>
+);
+
+/** 모바일 홈 맨 위의 NextBooking과 높이가 같아 불러온 뒤 달력이 밀리지 않는다. */
+export const NextSkeleton = ({ label }: { readonly label: string }) => (
+  <div className="m-card sk-next" aria-busy="true">
+    <LoadingNote label={label} />
+    <Bone w="78%" h={26} r={8} />
+    <Bone w="52%" h={14} />
+    <Bone w="40%" h={14} />
   </div>
 );
 

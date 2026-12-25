@@ -4,7 +4,7 @@ import { type Clock, dateLabel, durationLabel, rangeLabel } from "../domain/time
 import type { Loadable } from "../hooks/useWatch";
 import { emailEnabled } from "../lib/notify";
 import { Icon } from "../ui/Icon";
-import { BookingRow, Summary } from "../ui/parts";
+import { BookingRow, NextBooking, Summary } from "../ui/parts";
 import { LoadError, RowsSkeleton } from "../ui/Skeleton";
 
 export type Done = {
@@ -93,7 +93,7 @@ export const IdlePanel = ({
   readonly mine: Loadable<readonly Booking[]>;
   readonly clock: Clock;
 }) => {
-  const upcoming =
+  const [next, ...more] =
     mine.kind === "ready"
       ? mine.data
           .filter((b) => !isPastBooking(clock, b))
@@ -102,26 +102,27 @@ export const IdlePanel = ({
       : [];
   return (
     <>
-      <div className="empty">
-        <h2 className="p-title">시간을 고르세요</h2>
-        <ol className="how">
-          <li>시작할 칸을 누르면 1시간이 잡혀요.</li>
-          <li>끝나는 칸을 누르면 거기까지 늘어나요. 드래그해도 돼요.</li>
-          <li>오른쪽에서 30분씩 늘리거나 줄일 수 있어요. 최대 6시간.</li>
-        </ol>
+      <div>
+        <h2 className="p-title">언제 예약할까요?</h2>
+        <p className="p-sub">빈 칸을 누르거나 드래그해 주세요.</p>
       </div>
       <div>
-        <div className="section-title">다가오는 내 예약</div>
+        <div className="section-title">내 예약</div>
         {mine.kind === "loading" ? (
           <RowsSkeleton rows={2} label="내 예약을 불러오는 중이에요" />
         ) : mine.kind === "error" ? (
           <LoadError message="내 예약을 불러오지 못했어요." retry={mine.retry} />
-        ) : upcoming.length ? (
-          <div className="list">
-            {upcoming.map((b) => (
-              <BookingRow key={b.id} b={b} to={`/my/${b.id}`} clock={clock} />
-            ))}
-          </div>
+        ) : next ? (
+          <>
+            <NextBooking className="next-card" b={next} clock={clock} />
+            {more.length > 0 && (
+              <div className="list">
+                {more.map((b) => (
+                  <BookingRow key={b.id} b={b} to={`/my/${b.id}`} clock={clock} />
+                ))}
+              </div>
+            )}
+          </>
         ) : (
           <p className="hint">아직 예약이 없어요.</p>
         )}

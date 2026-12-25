@@ -79,7 +79,7 @@ export const MyBookingDetail = ({ booking, clock }: Props) => {
       ) : (
         <>
           <div className="stack" style={{ gap: 10 }}>
-            <div className="label">취소할 시간을 고르세요 (30분 단위)</div>
+            <div className="label">어떤 시간을 취소할까요?</div>
             <div className="chips">
               {slots.map((x) => (
                 <button
@@ -103,9 +103,7 @@ export const MyBookingDetail = ({ booking, clock }: Props) => {
             disabled={picked.size === 0}
             onClick={() => setConfirming(true)}
           >
-            {picked.size
-              ? `선택한 ${durationLabel(picked.size)} 취소`
-              : "취소할 시간을 먼저 고르세요"}
+            {picked.size ? `${durationLabel(picked.size)} 취소하기` : "취소할 시간을 골라 주세요"}
           </button>
         </>
       )}

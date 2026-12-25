@@ -14,7 +14,7 @@
   --tint: #9b1c31;
   --on-tint: #fff;
   --m-slot: #fff;
-  --m-sel: #f6dde0;
+  --m-sel: #e1e1e6;
   --nav: 64px;
   --tab-space: 96px;
   --bar-space: 190px;
@@ -37,7 +37,7 @@
     --tint: #ffb3b5;
     --on-tint: #561d22;
     --m-slot: #271d1d;
-    --m-sel: #5d3f3e;
+    --m-sel: #36363a;
   }
 }
 .os-android .m-top {
@@ -52,12 +52,15 @@
 .os-android .m-top.large h1 {
   font-size: 30px;
   line-height: 38px;
-  font-weight: 500;
+  font-weight: 700;
 }
 .os-android .m-top.sub h1 {
   font-size: 22px;
-  font-weight: 500;
+  font-weight: 600;
   padding-left: 4px;
+}
+.os-android .m-top.sub h1:first-child {
+  padding-left: 12px;
 }
 .os-android .gbtn,
 .os-android .ggroup a {
@@ -79,9 +82,6 @@
 }
 .os-android .wstrip a {
   border-radius: 16px;
-}
-.os-android .wstrip a[aria-current="date"] {
-  color: var(--on-sec-cont);
 }
 .os-android .tabbar {
   left: 0;
@@ -116,15 +116,15 @@
   height: 24px;
 }
 .os-android .section-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--tint);
-  margin: 0 0 8px 16px;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  margin: 12px 0 12px 8px;
 }
 .os-android .list {
   background: transparent;
-  border: 0;
   border-radius: 0;
+  padding: 0;
   overflow: visible;
   display: flex;
   flex-direction: column;
@@ -133,6 +133,7 @@
 .os-android .list > .row {
   background: var(--item);
   border-radius: 4px;
+  padding: 16px 20px;
 }
 .os-android .list > .row:first-child {
   border-top-left-radius: 24px;
@@ -141,9 +142,6 @@
 .os-android .list > .row:last-child {
   border-bottom-left-radius: 24px;
   border-bottom-right-radius: 24px;
-}
-.os-android .row + .row {
-  border-top: 0;
 }
 .os-android a.row:hover {
   background: color-mix(in srgb, var(--text) 5%, var(--item));
@@ -157,33 +155,35 @@
 .os-android .m-card {
   background: var(--item);
   border-radius: 28px;
-  padding: 18px;
+  padding: 20px;
+}
+.os-android .next-card:active {
+  background: color-mix(in srgb, var(--text) 8%, var(--item));
 }
 .os-android .btn {
   border-radius: 999px;
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 15px;
+  font-weight: 600;
   transition:
     border-radius 0.2s,
     background-color 0.15s;
 }
 .os-android .btn:active:not([disabled]) {
   border-radius: 14px;
+  transform: none;
 }
 .os-android .btn-lg {
   height: 56px;
-  font-size: 16px;
+  font-size: 17px;
 }
 .os-android .btn-ghost {
-  color: var(--tint);
+  color: var(--on-var);
 }
 .os-android .btn-ghost:hover {
-  background: color-mix(in srgb, var(--tint) 8%, transparent);
+  background: color-mix(in srgb, var(--on-var) 8%, transparent);
 }
-.os-android .btn-secondary,
-.os-android .btn-danger-quiet {
-  background: transparent;
-  border-color: var(--outline-v);
+.os-android .btn-secondary {
+  background: var(--cont-high);
 }
 .os-android .btn-google {
   height: 56px;
@@ -231,12 +231,11 @@
   width: 48px;
   height: 48px;
   border-radius: 50%;
-  background: var(--sec-cont);
-  color: var(--on-sec-cont);
+  background: var(--cont-highest);
   transition: border-radius 0.2s;
 }
 .os-android .stepper button:hover:not([disabled]) {
-  background: var(--sec-cont);
+  background: var(--cont-highest);
 }
 .os-android .stepper button:active:not([disabled]) {
   border-radius: 14px;
@@ -252,6 +251,9 @@
 .os-android .summary {
   background: var(--cont-high);
   border-radius: 20px;
+}
+.os-android :is(.m-body, .done) .summary {
+  background: var(--item);
 }
 .os-android .sheet {
   background: var(--cont);
@@ -305,7 +307,7 @@
   height: 40px;
   border-color: var(--outline-v);
   background: transparent;
-  font-weight: 500;
+  font-weight: 600;
 }
 .os-android .chip[aria-pressed="true"] {
   background: var(--sec-cont);
@@ -321,7 +323,7 @@
 }
 .os-android .dialog h2 {
   font-size: 24px;
-  font-weight: 400;
+  font-weight: 700;
   line-height: 32px;
 }
 .os-android .dialog p {
@@ -335,11 +337,11 @@
 .os-android .dialog .row-actions .btn {
   background: transparent;
   border: 0;
-  color: var(--tint);
+  color: var(--on-var);
   padding: 0 12px;
 }
 .os-android .dialog .row-actions .btn:hover {
-  background: color-mix(in srgb, var(--tint) 8%, transparent);
+  background: color-mix(in srgb, var(--on-var) 8%, transparent);
 }
 .os-android .dialog .row-actions .btn-danger {
   color: var(--danger);
@@ -358,14 +360,4 @@
 }
 .os-android .toast .icon {
   display: none;
-}
-
-/* Material 3 suggestion chip: 32dp 높이, 8dp 모서리, 외곽선 */
-.os-android .chip {
-  min-height: 32px;
-  border-radius: 8px;
-  background: transparent;
-  border: 1px solid var(--line-strong);
-  color: var(--text);
-  font-weight: 500;
 }

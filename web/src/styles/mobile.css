@@ -35,6 +35,7 @@
   text-overflow: ellipsis;
 }
 .m-top .actions-r {
+  margin-left: auto;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -59,7 +60,7 @@
   padding: 4px 16px 24px;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 16px;
 }
 .m-card {
   background: var(--m-surface);
@@ -250,6 +251,7 @@
   margin: -4px 0 0;
   font-size: 13px;
   color: var(--muted);
+  word-break: keep-all;
 }
 .selbar .bottom {
   display: flex;
@@ -303,66 +305,28 @@
   font-size: 13px;
 }
 
-/* ---------- 홈: 브랜드 제목, 다음 예약, 빈 상태 ---------- */
+/* ---------- 홈 ---------- */
+/* 가장 큰 글자는 다음 예약 문장이므로, 서비스 이름은 그보다 작게 둔다. */
 #app.m .m-top.large h1.brand {
+  font-size: 22px;
+  line-height: 30px;
   font-weight: 800;
   letter-spacing: -0.02em;
 }
-.next-card {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: 12px;
-  row-gap: 2px;
-  color: var(--text);
-  text-decoration: none;
-}
-.next-card > :not(.chev) {
-  grid-column: 1;
-}
-.next-card .when {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--accent);
-}
-.next-card .range {
+#app.m :is(.next-card .headline, .empty-card > b) {
   font-size: 24px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  font-variant-numeric: tabular-nums;
-  margin-bottom: 2px;
+  line-height: 1.35;
 }
-.next-card .meta {
+#app.m .empty-card .chip {
+  padding: 0 12px;
   font-size: 14px;
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
-.next-card .chev {
-  grid-column: 2;
-  grid-row: 1 / span 4;
-  align-self: center;
+#app.m .next-more {
+  margin-bottom: -8px;
+  background: none;
   color: var(--muted);
+  font-size: 15px;
 }
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+.empty-card .chips {
   margin-top: 10px;
-}
-.chip {
-  min-height: 36px;
-  padding: 0 14px;
-  display: inline-flex;
-  align-items: center;
-  border-radius: 999px;
-  background: var(--accent-wash);
-  color: var(--accent);
-  font-size: 14px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  text-decoration: none;
-}
-.chip:active {
-  background: var(--accent-wash-2);
 }

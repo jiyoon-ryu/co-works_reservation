@@ -1,8 +1,15 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { type Booking, isPastBooking } from "../domain/day";
-import { dayTone } from "../domain/holidays";
-import { type Clock, DOW, durationLabel, rangeLabel, toDate } from "../domain/time";
+import {
+  type Clock,
+  dateLabel,
+  daysLeft,
+  durationLabel,
+  rangeLabel,
+  relativeDay,
+  slotLabel,
+} from "../domain/time";
 import { Icon, type IconName } from "./Icon";
 
 export const BookingRow = ({
@@ -16,27 +23,47 @@ export const BookingRow = ({
   readonly clock: Clock;
   readonly current?: boolean;
 }) => {
-  const d = toDate(b.date);
   const past = isPastBooking(clock, b);
   return (
     <Link className={past ? "row past" : "row"} to={to} aria-current={current ? "true" : undefined}>
-      <div className="datebox">
-        <small>
-          {d.getMonth() + 1}월 · {DOW[d.getDay()]}
-        </small>
-        <b className={dayTone(b.date)}>{d.getDate()}</b>
-      </div>
       <div className="main">
-        <b>{rangeLabel(b.start, b.end)}</b>
-        <span>
-          {b.purpose} · {durationLabel(b.end - b.start)}
+        <b>{dateLabel(b.date)}</b>
+        <span className="time">
+          {rangeLabel(b.start, b.end)} · {durationLabel(b.end - b.start)}
         </span>
+        <span>{b.purpose}</span>
       </div>
-      {b.date === clock.today && !past && <span className="status">오늘</span>}
+      {!past && <span className="when">{daysLeft(clock.today, b.date)}</span>}
       <Icon name="chevR" className="icon chev" />
     </Link>
   );
 };
+
+const headline = (clock: Clock, b: Booking): string =>
+  b.date === clock.today && b.start < clock.firstOpenSlot
+    ? "지금 이용하고 있어요"
+    : `${relativeDay(clock.today, b.date)} ${slotLabel(b.start)}에 예약이 있어요`;
+
+export const NextBooking = ({
+  b,
+  clock,
+  className,
+}: {
+  readonly b: Booking;
+  readonly clock: Clock;
+  readonly className: string;
+}) => (
+  <Link className={className} to={`/my/${b.id}`}>
+    <b className="headline">{headline(clock, b)}</b>
+    <span className="meta">
+      {dateLabel(b.date)} {rangeLabel(b.start, b.end)}
+    </span>
+    <span className="meta">
+      {durationLabel(b.end - b.start)} · {b.purpose}
+    </span>
+    <Icon name="chevR" className="icon chev" />
+  </Link>
+);
 
 export const EmptyState = ({
   className,
@@ -50,9 +77,6 @@ export const EmptyState = ({
   readonly children?: ReactNode;
 }) => (
   <div className={`${className} empty-card`}>
-    <span className="empty-icon">
-      <Icon name="cal" />
-    </span>
     <b>{title}</b>
     <span className="hint">{body}</span>
     {children}

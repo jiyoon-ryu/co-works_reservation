@@ -8,16 +8,15 @@
   display: flex;
   align-items: center;
   gap: 24px;
-  padding: 0 20px 0 24px;
-  border-bottom: 1px solid var(--line);
-  background: var(--surface);
+  padding: 0 20px 0 28px;
+  background: var(--bg);
   position: sticky;
   top: 0;
   z-index: 5;
 }
 .brand {
   font-weight: 800;
-  font-size: 16px;
+  font-size: 18px;
   letter-spacing: -0.01em;
 }
 .nav {
@@ -37,12 +36,12 @@
   color: var(--muted);
 }
 .nav a:hover {
-  background: var(--surface-2);
+  background: var(--h1);
   color: var(--text);
 }
 .nav a[aria-current="page"] {
-  background: var(--surface-2);
   color: var(--text);
+  font-weight: 700;
 }
 .spacer {
   flex: 1;
@@ -68,12 +67,17 @@
 }
 .d-home {
   display: grid;
-  grid-template-columns: 272px minmax(0, 1fr) 340px;
+  grid-template-columns: 264px minmax(0, 1fr) 328px;
+  gap: 12px;
+  padding: 4px 12px 12px;
   height: calc(100vh - 56px);
   min-height: 620px;
 }
+.d-home > * {
+  background: var(--surface);
+  border-radius: var(--radius-card);
+}
 .d-side {
-  border-right: 1px solid var(--line);
   padding: 20px;
   overflow: auto;
   display: flex;
@@ -85,15 +89,30 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
 }
 .d-panel {
-  border-left: 1px solid var(--line);
-  background: var(--surface);
-  padding: 24px;
+  padding: 28px 24px 24px;
   overflow: auto;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 40px;
+}
+/* 흰 패널 안의 목록은 카드를 또 두르지 않고, 누를 수 있는 영역만 좌우로 넓힌다. */
+.d-panel .list {
+  margin: 8px -12px 0;
+  padding: 0;
+  border-radius: 0;
+}
+.d-panel :is(.row, .next-card) {
+  padding: 12px;
+  border-radius: var(--radius);
+}
+.d-panel .next-card {
+  margin: 0 -12px;
+}
+.next-card:hover {
+  background: var(--surface-2);
 }
 /* 창이 좁으면 요일 열이 숨 수 없을 만큼 줄어 시간이 깨지므로, 월 달력 열을 빼고 주간표에 자리를 준다. */
 @media (max-width: 1199px) {
@@ -110,6 +129,7 @@
   font-size: 13px;
   color: var(--muted);
   list-style: none;
+  word-break: keep-all;
 }
 .rules li {
   display: flex;
@@ -130,31 +150,6 @@
   color: var(--muted);
   margin-bottom: 10px;
 }
-.how {
-  display: grid;
-  gap: 10px;
-  list-style: none;
-  counter-reset: how;
-}
-.how li {
-  display: flex;
-  gap: 10px;
-  font-size: 14px;
-  counter-increment: how;
-}
-.how li::before {
-  content: counter(how);
-  flex: none;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--surface-2);
-  display: grid;
-  place-items: center;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--muted);
-}
 .week-head {
   display: flex;
   align-items: center;
@@ -165,7 +160,7 @@
   margin-right: 4px;
 }
 .week-head h1 {
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 700;
   margin-left: 10px;
   white-space: nowrap;
@@ -393,21 +388,24 @@
   user-select: none;
 }
 .p-title {
-  font-size: 20px;
+  font-size: 24px;
+  line-height: 1.4;
   font-weight: 700;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
+  word-break: keep-all;
 }
 .p-sub {
   color: var(--muted);
-  font-size: 14px;
-  margin-top: 4px;
+  font-size: 15px;
+  margin-top: 6px;
+  word-break: keep-all;
 }
 .summary {
   display: grid;
   gap: 8px;
   background: var(--surface-2);
   border-radius: var(--radius);
-  padding: 14px 16px;
+  padding: 18px 20px;
 }
 .sum-row {
   display: flex;
@@ -432,14 +430,6 @@
   flex-direction: column;
   gap: 8px;
 }
-.empty {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-.empty .p-title {
-  font-size: 17px;
-}
 .d-page {
   max-width: 1120px;
   margin: 0 auto;
@@ -454,9 +444,9 @@
   flex-wrap: wrap;
 }
 .d-page-head h1 {
-  font-size: 24px;
+  font-size: 30px;
   font-weight: 700;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
   margin-right: auto;
 }
 .d-split {
@@ -470,36 +460,38 @@
 }
 .card {
   background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 24px;
+  border-radius: var(--radius-card);
+  padding: 28px 24px 24px;
 }
 
 /* lists */
 .section-title {
-  font-size: 13px;
+  font-size: 17px;
   font-weight: 700;
+  margin: 0 0 12px 4px;
+}
+.d-panel .section-title {
+  font-size: 14px;
+  font-weight: 600;
   color: var(--muted);
-  margin: 0 0 8px 2px;
+  margin: 0 0 2px;
 }
 .list {
   background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: var(--radius-card);
+  padding: 8px;
   overflow: hidden;
 }
 .row {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 12px 16px;
+  padding: 14px 16px;
+  border-radius: 14px;
   text-decoration: none;
   min-height: 64px;
   width: 100%;
   position: relative;
-}
-.row + .row {
-  border-top: 1px solid var(--line);
 }
 a.row:hover,
 button.row:hover {
@@ -514,8 +506,8 @@ button.row:hover {
 }
 .row .main b {
   display: block;
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 17px;
+  font-weight: 700;
 }
 .row .main span {
   display: block;
@@ -525,35 +517,20 @@ button.row:hover {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.row .main .time {
+  font-size: 14px;
+  color: var(--text);
+}
+.row .when {
+  flex: none;
+  font-size: 13px;
+  color: var(--muted);
+}
 .row .chev {
   color: var(--muted);
 }
 .row.past {
   opacity: 0.6;
-}
-.datebox {
-  width: 44px;
-  text-align: center;
-  flex: none;
-  line-height: 1.2;
-}
-.datebox small {
-  display: block;
-  font-size: 11px;
-  color: var(--muted);
-}
-.datebox b {
-  font-size: 19px;
-  font-weight: 700;
-}
-.status {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--accent);
-  background: var(--accent-wash);
-  padding: 3px 8px;
-  border-radius: 999px;
-  white-space: nowrap;
 }
 .chips {
   display: flex;
@@ -562,18 +539,20 @@ button.row:hover {
 }
 .chip {
   height: 44px;
-  padding: 0 14px;
-  border-radius: 999px;
-  border: 1px solid var(--line-strong);
-  background: var(--surface);
-  font-size: 14px;
+  padding: 0 16px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: var(--h0);
+  font-size: 15px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
 .chip:hover {
-  background: var(--surface-2);
+  background: var(--h1);
 }
 .chip[aria-pressed="true"] {
   background: var(--danger-wash);
@@ -590,8 +569,7 @@ button.row:hover {
 }
 .table-wrap {
   background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   overflow: auto;
 }
 table {
@@ -604,9 +582,8 @@ th {
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
-  padding: 10px 16px;
+  padding: 16px 16px 10px;
   border-bottom: 1px solid var(--line);
-  background: var(--surface-2);
   white-space: nowrap;
 }
 td {
