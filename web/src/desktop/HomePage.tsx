@@ -1,15 +1,17 @@
 import { useState } from "react";
+import { useLocation, useParams } from "react-router";
 import { useSignedIn } from "../auth/session";
 import { type Booking, dayContext } from "../domain/day";
 import {
   type Block,
   growBlock,
+  rangeFromHash,
   type Selection,
   blockOf,
   stepEnd,
   tapSlot,
 } from "../domain/selection";
-import { addDays, addMonths, monthStart, toDate, weekStart } from "../domain/time";
+import { addDays, addMonths, isDateKey, monthStart, toDate, weekStart } from "../domain/time";
 import { useMyBookings, useVisibleBookings } from "../hooks/useBookings";
 import { useClock } from "../hooks/env";
 import { dataOr } from "../hooks/useWatch";
@@ -35,12 +37,16 @@ const weekTitle = (ws: string): string => {
     : `${a.getMonth() + 1}월 ${a.getDate()}일 – ${b.getMonth() + 1}월 ${b.getDate()}일`;
 };
 
+/** 카카오톡에서 고른 시간은 /day/날짜#시작-끝 주소로 넘어온다. 그 날짜를 열고 시간을 한 번 골라 둔다. */
 export const DesktopHome = () => {
   const { me } = useSignedIn();
+  const { date: linked = "" } = useParams();
+  const linkedRange = rangeFromHash(useLocation().hash);
   const clock = useClock();
   const toast = useToast();
-  const [focus, setFocus] = useState(clock.today);
-  const [month, setMonth] = useState(monthStart(clock.today));
+  const [focus, setFocus] = useState(isDateKey(linked) ? linked : clock.today);
+  const [month, setMonth] = useState(monthStart(focus));
+  const [linkUsed, setLinkUsed] = useState(false);
   const [sel, setSel] = useState<Selection | null>(null);
   const [block, setBlock] = useState<Block | null>(null);
   const [panel, setPanel] = useState<Panel>({ kind: "idle" });
@@ -51,6 +57,11 @@ export const DesktopHome = () => {
   const ws = weekStart(focus);
   const days = Array.from({ length: 7 }, (_, i) => addDays(ws, i));
   const ctxFor = (date: string) => dayContext(bookings, date, me.uid, clock);
+  if (visible.kind === "ready" && isDateKey(linked) && linkedRange && !linkUsed) {
+    setLinkUsed(true);
+    if (blockOf(ctxFor(linked), linkedRange.start, linkedRange.end) === null)
+      setSel({ date: linked, ...linkedRange });
+  }
 
   const choose = (date: string, x: number) => {
     const step = tapSlot(ctxFor(date), sel, date, x);

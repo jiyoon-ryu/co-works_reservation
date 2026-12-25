@@ -2,6 +2,17 @@ import { MAX_SLOTS, SLOTS_PER_DAY, slotLabel } from "./time";
 
 export type Selection = { readonly date: string; readonly start: number; readonly end: number };
 
+/** 카카오톡에서 기본 브라우저로 넘어온 주소의 "#28-31"에서 고른 칸 범위를 읽는다. */
+export const rangeFromHash = (
+  hash: string,
+): { readonly start: number; readonly end: number } | null => {
+  const picked = /^#(\d{1,2})-(\d{1,2})$/.exec(hash);
+  if (!picked) return null;
+  const start = Number(picked[1]);
+  const end = Number(picked[2]);
+  return start < end ? { start, end } : null;
+};
+
 export type Block =
   | { readonly kind: "midnight" }
   | { readonly kind: "tooLong" }

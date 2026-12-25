@@ -14,6 +14,7 @@ import {
   blockMessage,
   blockOf,
   growBlock,
+  rangeFromHash,
   type Selection,
   stepEnd,
   tapSlot,
@@ -23,6 +24,7 @@ import {
   DOW,
   dateLabel,
   durationLabel,
+  isDateKey,
   rangeLabel,
   toDate,
   weekStart,
@@ -38,16 +40,13 @@ import { BookSheet } from "./BookSheet";
 import { MobileShell, SubTop } from "./chrome";
 import { DayTimeline } from "./DayTimeline";
 
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const SLOTS = /^#(\d{1,2})-(\d{1,2})$/;
-
 /** 미리 골라 둘 시간. end가 null이면 start를 한 번 누른 것처럼 잡는다. */
 type Preset = { readonly start: number; readonly end: number | null };
 
-/** 홈의 빈 시간 칩은 state로, 카카오톡에서 넘어온 주소는 "#28-31"처럼 칸 번호로 고른 시간을 넘긴다. */
+/** 홈의 빈 시간 칩은 state로, 카카오톡에서 넘어온 주소는 hash로 고른 시간을 넘긴다. */
 const readPreset = (state: unknown, hash: string): Preset | null => {
-  const picked = SLOTS.exec(hash);
-  if (picked) return { start: Number(picked[1]), end: Number(picked[2]) };
+  const range = rangeFromHash(hash);
+  if (range) return range;
   return typeof state === "object" &&
     state !== null &&
     "start" in state &&
@@ -60,7 +59,7 @@ export const MobileDay = () => {
   const { date = "" } = useParams();
   const { state, hash } = useLocation();
   const preset = readPreset(state, hash);
-  return DATE.test(date) ? (
+  return isDateKey(date) ? (
     <DayView key={date} date={date} preset={preset} />
   ) : (
     <Navigate to="/" replace />
@@ -88,18 +87,19 @@ const DayView = ({ date, preset }: { readonly date: string; readonly preset: Pre
   >(null);
   const ctx = dayContext(bookings, date, uid, clock);
   const [presetUsed, setPresetUsed] = useState(false);
+  const [presetMissed, setPresetMissed] = useState(false);
   if (ready && preset !== null && !presetUsed) {
     setPresetUsed(true);
     const { start, end } = preset;
-    setSel(
-      end !== null && end > start && blockOf(ctx, start, end) === null
-        ? { date, start, end }
-        : tapSlot(ctx, null, date, start).selection,
-    );
+    const free = end === null || blockOf(ctx, start, end) === null;
+    const picked = end === null ? tapSlot(ctx, null, date, start).selection : { date, start, end };
+    setSel(free ? picked : null);
+    setPresetMissed(!free || picked === null);
   }
 
   const apply = (step: ReturnType<typeof tapSlot>) => {
     setSel(step.selection);
+    setPresetMissed(false);
     if (step.block) toast(blockMessage(step.block));
   };
   const openBooking = (b: Booking) => {
@@ -204,7 +204,11 @@ const DayView = ({ date, preset }: { readonly date: string; readonly preset: Pre
       </div>
       <div className="daymeta">
         <span>
-          {sel ? "다른 칸을 누르면 끝 시간이 바뀌어요" : "시작할 칸을 누르면 1시간이 잡혀요"}
+          {presetMissed
+            ? "고른 시간은 지금 예약할 수 없어요. 다시 골라 주세요"
+            : sel
+              ? "다른 칸을 누르면 끝 시간이 바뀌어요"
+              : "시작할 칸을 누르면 1시간이 잡혀요"}
         </span>
         {ready ? (
           <span>남은 {durationLabel(freeSlotsLeft(bookings, date, clock))}</span>

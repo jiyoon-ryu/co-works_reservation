@@ -11,6 +11,7 @@ const timeFmt = new Intl.DateTimeFormat("en-GB", {
   hourCycle: "h23",
 });
 
+export const isDateKey = (text: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(text);
 export const toDate = (key: string): Date => {
   const [y = 1970, m = 1, d = 1] = key.split("-").map(Number);
   return new Date(y, m - 1, d);
@@ -92,6 +93,8 @@ export const personName = (displayName: string): string =>
 
 const graphemes = new Intl.Segmenter("ko", { granularity: "grapheme" });
 const maskWord = (word: string): string => `${word.slice(0, 1)}***`;
+// 규칙이 가린 이름을 20자까지만 받는다.
+const MAX_STARS = 10;
 
 /**
  * 한글 이름은 첫 글자와 끝 글자를(김*수), 영문 이름은 첫 단어와 끝 단어의 첫 글자를(K*** M***) 남긴다.
@@ -105,5 +108,5 @@ export const maskName = (name: string): string => {
   const chars = Array.from(graphemes.segment(name), (g) => g.segment);
   if (chars.length <= 1) return name;
   if (chars.length === 2) return `${chars[0]}*`;
-  return `${chars[0]}${"*".repeat(chars.length - 2)}${chars.at(-1)}`;
+  return `${chars[0]}${"*".repeat(Math.min(chars.length - 2, MAX_STARS))}${chars.at(-1)}`;
 };

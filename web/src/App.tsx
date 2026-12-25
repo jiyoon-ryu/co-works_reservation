@@ -20,6 +20,7 @@ const DesktopRoutes = () => (
   <Routes>
     <Route element={<DesktopShell />}>
       <Route index element={<DesktopHome />} />
+      <Route path="day/:date" element={<DesktopHome />} />
       <Route path="my" element={<DesktopMy />} />
       <Route path="my/:id" element={<DesktopMy />} />
       <Route path="admin" element={<AdminLayout />}>
