@@ -53,16 +53,21 @@ export const dateLabel = (key: string): string => {
   return `${d.getMonth() + 1}월 ${d.getDate()}일 (${DOW[d.getDay()]})`;
 };
 
-/** 연속된 칸 번호를 "14:00–15:00, 16:00–16:30"처럼 묶는다. */
-/** 오늘을 기준으로 "오늘", "내일", 그 뒤는 "12월 9일"처럼 부른다. */
-export const relativeDay = (today: string, key: string): string => {
+/** 오늘을 기준으로 "오늘", "내일", 그 뒤는 "3일 뒤"처럼 부른다. */
+export const daysLeft = (today: string, key: string): string => {
   const diff = Math.round((toDate(key).getTime() - toDate(today).getTime()) / 86_400_000);
   if (diff === 0) return "오늘";
-  if (diff === 1) return "내일";
+  return diff === 1 ? "내일" : `${diff}일 뒤`;
+};
+
+/** 오늘을 기준으로 "오늘", "내일", 그 뒤는 "12월 9일"처럼 부른다. */
+export const relativeDay = (today: string, key: string): string => {
+  if (key === today || key === addDays(today, 1)) return daysLeft(today, key);
   const d = toDate(key);
   return `${d.getMonth() + 1}월 ${d.getDate()}일`;
 };
 
+/** 연속된 칸 번호를 "14:00–15:00, 16:00–16:30"처럼 묶는다. */
 export const groupedRanges = (slots: Iterable<number>): string => {
   const runs: [number, number][] = [];
   for (const x of [...slots].sort((a, b) => a - b)) {
@@ -73,8 +78,30 @@ export const groupedRanges = (slots: Iterable<number>): string => {
   return runs.map(([s, e]) => rangeLabel(s, e)).join(", ");
 };
 
+/**
+ * 학교 Google 계정의 이름은 "김민수[ 학부재학 / 컴퓨터학과 ]" 꼴이라 대괄호 앞의 이름만 쓴다.
+ * 맨 앞에 보이지 않는 문자(U+200D 등)가 붙어 와서, 가릴 때 첫 글자로 세지 않게 지운다.
+ * 보안 규칙이 이름을 40자까지만 받으므로 거기서 자른다.
+ */
+export const personName = (displayName: string): string =>
+  displayName
+    .replace(/\[.*$/s, "")
+    .replace(/\p{Cf}/gu, "")
+    .trim()
+    .slice(0, 40);
+
 const graphemes = new Intl.Segmenter("ko", { granularity: "grapheme" });
+const maskWord = (word: string): string => `${word.slice(0, 1)}***`;
+
+/**
+ * 한글 이름은 첫 글자와 끝 글자를(김*수), 영문 이름은 첫 단어와 끝 단어의 첫 글자를(K*** M***) 남긴다.
+ * 영문은 길이가 제각각이라 별 수를 고정해, 규칙이 받는 20자를 넘지 않게 한다.
+ */
 export const maskName = (name: string): string => {
+  if (/^\p{Script=Latin}/u.test(name)) {
+    const words = name.split(/\s+/).filter(Boolean);
+    return [...words.slice(0, 1), ...words.slice(1).slice(-1)].map(maskWord).join(" ");
+  }
   const chars = Array.from(graphemes.segment(name), (g) => g.segment);
   if (chars.length <= 1) return name;
   if (chars.length === 2) return `${chars[0]}*`;

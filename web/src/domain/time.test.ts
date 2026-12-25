@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { durationLabel, groupedRanges, maskName, seoulClock } from "./time";
+import { durationLabel, groupedRanges, maskName, personName, seoulClock } from "./time";
 
 describe("seoulClock", () => {
   test("한국 시각 13:10이면 13:30 칸(27)부터 예약할 수 있다", () => {
@@ -35,5 +35,23 @@ describe("표시 문구", () => {
       "김*",
       "남**수",
     ]);
+  });
+
+  test("영문 이름은 첫 단어와 끝 단어의 첫 글자만 남긴다", () => {
+    expect(["KIM MINSU", "Mary Jane Watson-Parker", "Li"].map(maskName)).toEqual([
+      "K*** M***",
+      "M*** W***",
+      "L***",
+    ]);
+  });
+
+  test("학교 계정 이름에서 보이지 않는 문자와 대괄호로 붙는 소속을 떼어 낸다", () => {
+    expect(
+      [
+        "\u200D김민수[ 학부재학 / 컴퓨터학과 ]",
+        "KIM MINSU [ 학부재학 / 컴퓨터학과 ]",
+        "김민수",
+      ].map(personName),
+    ).toEqual(["김민수", "KIM MINSU", "김민수"]);
   });
 });

@@ -81,7 +81,9 @@ function verifyUser(idToken) {
   if (!u || u.emailVerified !== true) return null;
   const email = String(u.email || "").toLowerCase();
   if (!KU_EMAIL.test(email)) return null;
-  return { uid: u.localId, email: email, name: String(u.displayName || "").slice(0, 40) };
+  // 학교 계정의 이름은 "김민수[ 학부재학 / 컴퓨터학과 ]" 꼴이고 맨 앞에 보이지 않는 문자가 붙어 옵니다. 이름만 씁니다.
+  const name = String(u.displayName || "").split("[")[0].replace(/\p{Cf}/gu, "").trim().slice(0, 40);
+  return { uid: u.localId, email: email, name: name };
 }
 
 function withinRateLimit(uid) {
