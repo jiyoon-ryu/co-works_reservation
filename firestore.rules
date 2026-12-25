@@ -135,7 +135,10 @@ service cloud.firestore {
     }
 
     match /slots/{sid} {
-      allow read: if kuUser();
+      // 어느 칸이 찼는지는 로그인 없이도 볼 수 있다. 카카오톡 안에서는 Google 로그인이 막히기 때문이다.
+      // 이름과 목적은 bookings에만 있어 학교 계정만 읽는다. 로그인하지 않은 조회는 한 번에 일주일치(7일 × 48칸)까지다.
+      allow get: if kuUser();
+      allow list: if kuUser() || request.query.limit <= 336;
       allow create: if kuUser()
         && request.resource.data.keys().hasOnly(['bookingId', 'uid', 'date', 'slot', 'q'])
         && request.resource.data.uid == request.auth.uid

@@ -11,6 +11,31 @@ export type Booking = {
   readonly purpose: string;
 };
 
+export type TakenSlot = {
+  readonly bookingId: string;
+  readonly uid: string;
+  readonly date: string;
+  readonly slot: number;
+};
+
+/** 로그인하지 않으면 찬 칸만 읽을 수 있다. 같은 예약의 칸을 묶어 이름과 목적을 뺀 예약으로 만든다. */
+export const bookingsFromSlots = (slots: readonly TakenSlot[]): Booking[] => {
+  const byId = new Map<string, Booking>();
+  for (const { bookingId, uid, date, slot } of slots) {
+    const b = byId.get(bookingId);
+    byId.set(bookingId, {
+      id: bookingId,
+      date,
+      start: Math.min(b?.start ?? slot, slot),
+      end: Math.max(b?.end ?? 0, slot + 1),
+      uid,
+      maskedName: "예약됨",
+      purpose: "",
+    });
+  }
+  return [...byId.values()];
+};
+
 export const onDate = (bookings: readonly Booking[], date: string): Booking[] =>
   bookings.filter((b) => b.date === date);
 
@@ -23,7 +48,7 @@ export const bookedSlots = (bookings: readonly Booking[], date: string): number 
 export const dayContext = (
   bookings: readonly Booking[],
   date: string,
-  uid: string,
+  uid: string | null,
   clock: Clock,
 ): DayContext => {
   const day = onDate(bookings, date);

@@ -13,6 +13,12 @@ export const bookingSchema = z.object({
   maskedName: z.string(),
   purpose: z.string(),
 });
+export const takenSlotSchema = z.object({
+  bookingId: z.string(),
+  uid: z.string(),
+  date: dateKey,
+  slot: z.number().int().min(0).max(47),
+});
 export const detailsSchema = z.object({
   uid: z.string(),
   name: z.string(),

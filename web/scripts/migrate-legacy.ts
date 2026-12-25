@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { initializeApp } from "firebase-admin/app";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { z } from "zod";
@@ -7,8 +6,9 @@ import { maskName, seoulClock } from "../src/domain/time";
 /**
  * 전환 때 한 번 실행한다. 기존 서비스의 앞으로 남은 예약(reservations, 1시간 단위)을
  * 새 앱 형식(bookings·slots·bookingDetails, 30분 칸)으로 옮긴다.
- * 기존 예약은 로그인 계정과 연결돼 있지 않아 uid를 이메일 해시로 만든다. 그래서 옮긴 예약은
+ * 기존 예약은 로그인 계정과 연결돼 있지 않아 uid에 예약 ID를 넣는다. 그래서 옮긴 예약은
  * 본인 화면의 '내 예약'에 나오지 않고, 취소는 관리자가 대신한다.
+ * 칸(slots)은 로그인 없이도 읽히므로, uid를 이메일 해시처럼 사람을 알아낼 수 있는 값으로 만들지 않는다.
  *
  *   bun scripts/migrate-legacy.ts            # 무엇을 옮길지 보여 주기만 한다
  *   bun scripts/migrate-legacy.ts --apply    # 실제로 쓴다
@@ -33,8 +33,6 @@ initializeApp({ projectId: process.env["GCLOUD_PROJECT"] ?? "co-works-reservatio
 const db = getFirestore();
 const today = seoulClock(new Date()).today;
 const hourToSlot = (hhmm: string): number => Number(hhmm.slice(0, 2)) * 2;
-const legacyUid = (email: string): string =>
-  `legacy-${createHash("sha256").update(email.toLowerCase()).digest("hex").slice(0, 16)}`;
 
 const snap = await db.collection("reservations").where("date", ">=", today).get();
 let moved = 0;
@@ -48,7 +46,7 @@ for (const doc of snap.docs) {
   const start = hourToSlot(r.time);
   const end = r.endTime === "00:00" ? 48 : hourToSlot(r.endTime);
   const id = `legacy-${doc.id}`;
-  const uid = legacyUid(r.email);
+  const uid = id;
   const label = `${r.date} ${r.time}-${r.endTime} ${maskName(r.name)} → bookings/${id}`;
   if (!apply) {
     console.log(`옮길 예정 ${label}`);

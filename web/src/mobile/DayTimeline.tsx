@@ -6,7 +6,7 @@ import { type Clock, durationLabel, isPastSlot, rangeLabel, slotLabel } from "..
 type Props = {
   readonly date: string;
   readonly day: readonly Booking[];
-  readonly uid: string;
+  readonly uid: string | null;
   readonly clock: Clock;
   readonly sel: Selection | null;
   readonly onTap: (x: number) => void;
@@ -97,7 +97,8 @@ export const DayTimeline = ({
           onClick={() => onBooking(b)}
         >
           <span className="t">
-            {mine ? "내 예약" : b.maskedName} · {b.purpose}
+            {mine ? "내 예약" : b.maskedName}
+            {b.purpose && ` · ${b.purpose}`}
           </span>
           <span className="s">{rangeLabel(b.start, b.end)}</span>
         </button>,

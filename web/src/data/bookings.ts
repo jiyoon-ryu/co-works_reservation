@@ -4,6 +4,7 @@ import {
   type FirestoreError,
   getDoc,
   getDocs,
+  limit,
   query,
   runTransaction,
   serverTimestamp,
@@ -14,8 +15,8 @@ import {
   writeBatch,
 } from "firebase/firestore";
 import { planCancel } from "../domain/cancelPlan";
-import { isPastBooking } from "../domain/day";
-import { MAX_SLOTS, maskName, seoulClock } from "../domain/time";
+import { bookingsFromSlots, isPastBooking } from "../domain/day";
+import { MAX_SLOTS, maskName, seoulClock, SLOTS_PER_DAY } from "../domain/time";
 import { listenDoc, listenQuery } from "./listen";
 import { db } from "../lib/firebase";
 import {
@@ -27,6 +28,7 @@ import {
   parseDoc,
   parseDocs,
   profileSchema,
+  takenSlotSchema,
 } from "./schemas";
 
 export type Me = { readonly uid: string; readonly email: string; readonly name: string };
@@ -91,6 +93,24 @@ export const watchBookingsBetween = (
   listenQuery(
     query(collection(db, "bookings"), where("date", ">=", from), where("date", "<=", to)),
     (snap) => onData(parseDocs(bookingSchema, snap.docs)),
+    onError,
+  );
+
+/** 로그인 없이 볼 수 있는 일주일치 예약 현황. 규칙이 이 개수를 넘는 조회를 막는다. */
+export const watchTakenInWeek = (
+  from: string,
+  to: string,
+  onData: (b: Booking[]) => void,
+  onError: OnError,
+): Unsubscribe =>
+  listenQuery(
+    query(
+      collection(db, "slots"),
+      where("date", ">=", from),
+      where("date", "<=", to),
+      limit(7 * SLOTS_PER_DAY),
+    ),
+    (snap) => onData(bookingsFromSlots(parseDocs(takenSlotSchema, snap.docs))),
     onError,
   );
 

@@ -26,3 +26,10 @@ export const useLayout = (): Layout => {
 
 export type Os = "ios" | "android";
 export const detectOs = (): Os => (/Android/i.test(navigator.userAgent) ? "android" : "ios");
+
+/** 카카오톡에서 링크를 누르면 열리는 앱 안 브라우저. Google이 이런 브라우저의 로그인을 막는다. */
+export const inKakaoTalk = (): boolean => /KAKAOTALK/i.test(navigator.userAgent);
+
+/** 카카오톡 안에서 누르면 이 앱의 path를 기본 브라우저로 여는 주소. */
+export const outsideKakaoTalk = (path: string): string =>
+  `kakaotalk://web/openExternal?url=${encodeURIComponent(new URL(path, window.location.origin).href)}`;

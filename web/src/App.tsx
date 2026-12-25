@@ -8,7 +8,7 @@ import { useSession } from "./auth/session";
 import { DesktopHome } from "./desktop/HomePage";
 import { DesktopMy } from "./desktop/MyPage";
 import { DesktopShell } from "./desktop/Shell";
-import { detectOs, useLayout } from "./hooks/env";
+import { detectOs, inKakaoTalk, useClock, useLayout } from "./hooks/env";
 import { MobileDay } from "./mobile/DayPage";
 import { MobileHome } from "./mobile/HomePage";
 import { MobileAdminNotice, MobileDone, MobileMy, MobileMyDetail } from "./mobile/pages";
@@ -45,6 +45,17 @@ const MobileRoutes = () => (
   </Routes>
 );
 
+/** 카카오톡 안에서는 로그인할 수 없으므로, 로그인 화면 대신 하루 예약 현황을 보여 준다. */
+const KakaoGuestRoutes = () => {
+  const { today } = useClock();
+  return (
+    <Routes>
+      <Route path="day/:date" element={<MobileDay />} />
+      <Route path="*" element={<Navigate to={`/day/${today}`} replace />} />
+    </Routes>
+  );
+};
+
 export const App = () => {
   const { session } = useSession();
   const layout = useLayout();
@@ -61,7 +72,12 @@ export const App = () => {
         </div>
       );
     case "signedOut":
-      return (
+      return inKakaoTalk() ? (
+        <div id="app" className={mobileClass}>
+          <KakaoGuestRoutes />
+          <ConnectionBanner />
+        </div>
+      ) : (
         <div id="app" className={layout === "mobile" ? mobileClass : undefined}>
           <LoginPage />
         </div>

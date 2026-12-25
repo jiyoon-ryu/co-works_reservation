@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { type Booking, nextFreeStarts } from "./day";
+import { type Booking, bookingsFromSlots, nextFreeStarts } from "./day";
 
 const booking = (date: string, start: number, end: number): Booking => ({
   id: `${date}-${start}`,
@@ -9,6 +9,22 @@ const booking = (date: string, start: number, end: number): Booking => ({
   uid: "u",
   maskedName: "김*수",
   purpose: "스터디",
+});
+
+describe("bookingsFromSlots", () => {
+  test("순서와 상관없이 같은 예약의 칸을 묶고, 맞붙은 다른 예약은 나눈다", () => {
+    const taken = (bookingId: string, slot: number) => ({
+      bookingId,
+      uid: "u",
+      date: "2026-12-08",
+      slot,
+    });
+    const bookings = bookingsFromSlots([taken("a", 21), taken("b", 22), taken("a", 20)]);
+    expect(bookings.map(({ id, start, end }) => ({ id, start, end }))).toEqual([
+      { id: "a", start: 20, end: 22 },
+      { id: "b", start: 22, end: 23 },
+    ]);
+  });
 });
 
 describe("nextFreeStarts", () => {

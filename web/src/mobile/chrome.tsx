@@ -26,14 +26,17 @@ export const SubTop = ({
   right,
 }: {
   readonly title: string;
-  readonly back: string;
+  /** 없으면 뒤로 가기 버튼을 그리지 않는다. */
+  readonly back?: string | undefined;
   readonly backLabel: string;
   readonly right?: ReactNode;
 }) => (
   <header className="m-top sub">
-    <Link className="gbtn back" to={back} aria-label={`뒤로: ${backLabel}`}>
-      <Icon name={detectOs() === "android" ? "arrowL" : "chevL"} />
-    </Link>
+    {back !== undefined && (
+      <Link className="gbtn back" to={back} aria-label={`뒤로: ${backLabel}`}>
+        <Icon name={detectOs() === "android" ? "arrowL" : "chevL"} />
+      </Link>
+    )}
     <h1>{title}</h1>
     <div className="actions-r">{right}</div>
   </header>

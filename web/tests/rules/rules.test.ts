@@ -132,6 +132,18 @@ describe("예약 만들기", () => {
     await assertFails(outsider.firestore().doc("bookings/any").get());
   });
 
+  test("로그인하지 않으면 찬 칸만 일주일치까지 볼 수 있다", async () => {
+    await book(ku("minsu"), "minsu", "b1", tomorrow(20, 24));
+    const anon = env.unauthenticatedContext().firestore();
+    const slots = anon.collection("slots").where("date", ">=", TOMORROW);
+    await assertSucceeds(slots.limit(336).get());
+    await assertFails(slots.limit(337).get());
+    await assertFails(slots.get());
+    await assertFails(anon.collection("bookings").limit(1).get());
+    await assertFails(anon.doc("bookingDetails/b1").get());
+    await assertFails(anon.doc(`slots/${slotKey(TOMORROW, 20)}`).delete());
+  });
+
   test("범위의 모든 칸을 함께 만들면 예약된다", async () => {
     await assertSucceeds(book(ku("minsu"), "minsu", "b1", tomorrow(20, 24)));
   });
