@@ -1,4 +1,8 @@
-const cell = (v: string): string => (/[",\n]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v);
+/** 사용 목적은 학생이 쓰는 글이다. 엑셀이 수식으로 실행하지 않게 =, +, -, @로 시작하면 앞에 '를 붙인다. */
+const cell = (v: string): string => {
+  const safe = /^[=+\-@\t\r]./s.test(v) ? `'${v}` : v;
+  return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+};
 
 /** 엑셀에서 한글이 깨지지 않도록 BOM을 붙인 CSV를 내려받는다. */
 export const downloadCsv = (filename: string, rows: readonly (readonly string[])[]): void => {
