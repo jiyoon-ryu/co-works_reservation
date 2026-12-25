@@ -18,6 +18,11 @@ const STUDENT_ID = /^\d{10}$/;
 // 한 사람이 10분 동안 보낼 수 있는 요청 수. Gmail 하루 발송 한도를 지키기 위한 장치입니다.
 const RATE_LIMIT = 30;
 const RATE_WINDOW_SECONDS = 600;
+// 한 사람이 예약·본인 취소로 받는 메일 수. 마지막 메일 뒤 6시간(캐시 최대 보관 시간)이 지나면 다시 셉니다.
+const MAIL_LIMIT = 20;
+const MAIL_WINDOW_SECONDS = 6 * 60 * 60;
+// 전환 전 예약은 Gmail 주소라, 강제 취소 메일은 학교 주소가 아니어도 보냅니다.
+const ANY_EMAIL = /^[^\s@,;<>]+@[^\s@,;<>]+[.][^\s@,;<>]+$/;
 // 확정·강제 취소 메일은 방금 생긴 예약·기록에만 한 번 보냅니다.
 const FRESH_MS = 10 * 60 * 1000;
 
@@ -87,12 +92,26 @@ function verifyUser(idToken) {
 }
 
 function withinRateLimit(uid) {
-  const cache = CacheService.getScriptCache();
-  const key = "rate:" + uid;
-  const count = Number(cache.get(key) || 0);
-  if (count >= RATE_LIMIT) return false;
-  cache.put(key, String(count + 1), RATE_WINDOW_SECONDS);
-  return true;
+  return countUp("rate:" + uid, RATE_LIMIT, RATE_WINDOW_SECONDS);
+}
+
+function withinMailLimit(uid) {
+  return countUp("mail:" + uid, MAIL_LIMIT, MAIL_WINDOW_SECONDS);
+}
+
+// 동시에 온 요청이 같은 값을 읽고 한도를 넘지 않도록 잠그고 셉니다.
+function countUp(key, limit, seconds) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const cache = CacheService.getScriptCache();
+    const count = Number(cache.get(key) || 0);
+    if (count >= limit) return false;
+    cache.put(key, String(count + 1), seconds);
+    return true;
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 // 같은 메일을 두 번 보내지 않도록 6시간 동안 기억합니다.
@@ -181,6 +200,7 @@ function sendBookingConfirmed(ctx, data) {
   }
   if (!isFresh(booking.createdAt)) return { ok: false, message: "방금 만든 예약이 아닙니다." };
   if (!firstTime("sent:confirmed:" + data.bookingId)) return { ok: true, skipped: "already sent" };
+  if (!withinMailLimit(ctx.user.uid)) return { ok: false, message: "Too many mails" };
 
   const timeRange = slotLabel(booking.start) + "–" + slotLabel(booking.end);
   GmailApp.sendEmail(ctx.user.email, "[코웍스 예약 확정] " + booking.date + " " + timeRange, [
@@ -202,6 +222,7 @@ function sendBookingCancelled(ctx, data) {
     || data.ranges.length > 200 || !RANGES.test(data.ranges)) {
     throw new Error("date와 ranges 형식이 올바르지 않습니다.");
   }
+  if (!withinMailLimit(ctx.user.uid)) return { ok: false, message: "Too many mails" };
   const studentId = STUDENT_ID.test(data.studentId) ? data.studentId : "";
   GmailApp.sendEmail(ctx.user.email, "[코웍스 예약 취소] " + data.date + " " + data.ranges, [
     (ctx.user.name || "예약자") + "님, 코웍스 공간 예약이 취소되었습니다.",
@@ -221,7 +242,7 @@ function sendForceCancelled(ctx, data) {
   if (!log || log.by !== ctx.user.email) return { ok: false, message: "본인이 남긴 취소 기록이 아닙니다." };
   if (!isFresh(log.at)) return { ok: false, message: "방금 남긴 취소 기록이 아닙니다." };
   const to = String(log.email || "").toLowerCase();
-  if (!KU_EMAIL.test(to)) return { ok: true, skipped: "no recipient" };
+  if (!ANY_EMAIL.test(to)) return { ok: false, message: "예약자 이메일이 없어 보내지 못했습니다." };
   if (!firstTime("sent:force:" + data.logId)) return { ok: true, skipped: "already sent" };
 
   const timeRange = slotLabel(log.start) + "–" + slotLabel(log.end);
@@ -246,11 +267,11 @@ function syncCalendar(ctx, data) {
   const calendar = CalendarApp.getCalendarById(calendarId);
   if (!calendar) return { ok: false, message: "CALENDAR_ID 캘린더를 찾을 수 없습니다." };
 
-  const day = buildDay(data.date, queryBookingsOn(ctx.token, data.date));
+  // 예약은 잠근 뒤에 읽습니다. 먼저 읽으면 늦게 잠근 요청이 옛 목록으로 방금 추가된 일정을 지울 수 있습니다.
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
-    const result = syncDay(calendar, day);
+    const result = syncDay(calendar, buildDay(data.date, queryBookingsOn(ctx.token, data.date)));
     result.ok = true;
     return result;
   } finally {
