@@ -1,0 +1,303 @@
+import {
+  collection,
+  doc,
+  type FirestoreError,
+  getDoc,
+  getDocs,
+  limit,
+  query,
+  runTransaction,
+  serverTimestamp,
+  type Unsubscribe,
+  updateDoc,
+  where,
+  type WriteBatch,
+  writeBatch,
+} from "firebase/firestore";
+import { planCancel } from "../domain/cancelPlan";
+import { bookingsFromSlots, isPastBooking } from "../domain/day";
+import { MAX_SLOTS, maskName, seoulClock, SLOTS_PER_DAY } from "../domain/time";
+import { listenDoc, listenQuery } from "./listen";
+import { db } from "../lib/firebase";
+import {
+  type Booking,
+  type BookingDetails,
+  bookingSchema,
+  claimSchema,
+  detailsSchema,
+  parseDoc,
+  parseDocs,
+  profileSchema,
+  takenSlotSchema,
+} from "./schemas";
+
+export type Me = { readonly uid: string; readonly email: string; readonly name: string };
+export type NewBooking = {
+  readonly date: string;
+  readonly start: number;
+  readonly end: number;
+  readonly purpose: string;
+  readonly studentId: string;
+};
+
+export class SlotTakenError extends Error {
+  override readonly name = "SlotTakenError";
+  constructor(readonly slot: number) {
+    super(`slot ${slot} is already booked`);
+  }
+}
+export class DailyLimitError extends Error {
+  override readonly name = "DailyLimitError";
+  constructor() {
+    super("daily limit reached");
+  }
+}
+export class MissingDetailsError extends Error {
+  override readonly name = "MissingDetailsError";
+  constructor(readonly bookingId: string) {
+    super(`booking ${bookingId} has no details`);
+  }
+}
+
+const slotRef = (date: string, s: number) =>
+  doc(db, "slots", `${date}_${String(s).padStart(2, "0")}`);
+const bookingRef = (id: string) => doc(db, "bookings", id);
+const detailsRef = (id: string) => doc(db, "bookingDetails", id);
+const range = (start: number, end: number): number[] =>
+  Array.from({ length: end - start }, (_, i) => start + i);
+
+// 하루 한도 자리(dayClaims). 예약된 칸마다 12자리 중 하나를 차지하고, 칸을 지울 때 같은 요청에서 비운다.
+const claimRef = (uid: string, date: string) => doc(db, "dayClaims", `${uid}_${date}`);
+const FREE = -1;
+
+const releaseClaims = async (
+  batch: WriteBatch,
+  uid: string,
+  date: string,
+  freed: readonly number[],
+): Promise<void> => {
+  const ref = claimRef(uid, date);
+  const held = parseDoc(claimSchema, await getDoc(ref))?.held;
+  if (!held?.some((s) => freed.includes(s))) return;
+  batch.update(ref, { held: held.map((s) => (freed.includes(s) ? FREE : s)) });
+};
+
+type OnError = (e: FirestoreError) => void;
+
+export const watchBookingsBetween = (
+  from: string,
+  to: string,
+  onData: (b: Booking[]) => void,
+  onError: OnError,
+): Unsubscribe =>
+  listenQuery(
+    query(collection(db, "bookings"), where("date", ">=", from), where("date", "<=", to)),
+    (snap) => onData(parseDocs(bookingSchema, snap.docs)),
+    onError,
+  );
+
+/** 로그인 없이 볼 수 있는 일주일치 예약 현황. 규칙이 이 개수를 넘거나 오늘 이전을 묻는 조회를 막는다. */
+export const watchTakenInWeek = (
+  from: string,
+  to: string,
+  onData: (b: Booking[]) => void,
+  onError: OnError,
+): Unsubscribe => {
+  const { today } = seoulClock(new Date());
+  return listenQuery(
+    query(
+      collection(db, "slots"),
+      where("date", ">=", from < today ? today : from),
+      where("date", "<=", to),
+      limit(7 * SLOTS_PER_DAY),
+    ),
+    (snap) => onData(bookingsFromSlots(parseDocs(takenSlotSchema, snap.docs))),
+    onError,
+  );
+};
+
+export const watchMyBookings = (
+  uid: string,
+  onData: (b: Booking[]) => void,
+  onError: OnError,
+): Unsubscribe =>
+  listenQuery(
+    query(collection(db, "bookings"), where("uid", "==", uid)),
+    (snap) => onData(parseDocs(bookingSchema, snap.docs)),
+    onError,
+  );
+
+export const watchAllDetails = (
+  onData: (d: BookingDetails[]) => void,
+  onError: OnError,
+): Unsubscribe =>
+  listenQuery(
+    collection(db, "bookingDetails"),
+    (snap) => onData(parseDocs(detailsSchema, snap.docs)),
+    onError,
+  );
+
+export const watchDetails = (
+  id: string,
+  onData: (d: BookingDetails | null) => void,
+  onError: OnError,
+): Unsubscribe =>
+  listenDoc(
+    detailsRef(id),
+    (snap) => {
+      const data = parseDoc(detailsSchema, snap);
+      onData(data ? { ...data, id } : null);
+    },
+    onError,
+  );
+
+export const readDetails = async (id: string): Promise<BookingDetails | null> => {
+  const data = parseDoc(detailsSchema, await getDoc(detailsRef(id)));
+  return data ? { ...data, id } : null;
+};
+
+export const readSavedStudentId = async (uid: string): Promise<string | null> =>
+  parseDoc(profileSchema, await getDoc(doc(db, "users", uid)))?.studentId ?? null;
+
+// 규칙이 예약마다 부모 문서를 읽는데 배치 하나는 문서 접근 20회까지라 나눠 쓴다.
+const DETAILS_PER_BATCH = 15;
+// 곧 끝날 예약을 넣으면 커밋 시점에 규칙(끝 시각 > 지금)이 배치를 통째로 거절하므로 여유를 두고 뺀다.
+const ENDING_SOON_MS = 5 * 60_000;
+
+/** 다음 예약에 채울 학번과 아직 끝나지 않은 내 예약들의 학번을 바꾸고, 바뀐 예약 수를 돌려준다. */
+export const changeMyStudentId = async (uid: string, studentId: string): Promise<number> => {
+  const soon = seoulClock(new Date(Date.now() + ENDING_SOON_MS));
+  const snap = await getDocs(query(collection(db, "bookings"), where("uid", "==", uid)));
+  const ids = parseDocs(bookingSchema, snap.docs)
+    .filter((b) => !isPastBooking(soon, b))
+    .map((b) => b.id);
+  for (let i = 0; i === 0 || i < ids.length; i += DETAILS_PER_BATCH) {
+    const batch = writeBatch(db);
+    if (i === 0) batch.set(doc(db, "users", uid), { studentId });
+    for (const id of ids.slice(i, i + DETAILS_PER_BATCH)) {
+      batch.update(detailsRef(id), { studentId });
+    }
+    await batch.commit();
+  }
+  return ids.length;
+};
+
+export const correctStudentId = (bookingId: string, studentId: string): Promise<void> =>
+  updateDoc(detailsRef(bookingId), { studentId });
+
+export const createBooking = async (me: Me, nb: NewBooking): Promise<string> => {
+  const ref = doc(collection(db, "bookings"));
+  await runTransaction(db, async (tx) => {
+    const slots = range(nb.start, nb.end);
+    for (const s of slots) {
+      if ((await tx.get(slotRef(nb.date, s))).exists()) throw new SlotTakenError(s);
+    }
+    const held =
+      parseDoc(claimSchema, await tx.get(claimRef(me.uid, nb.date)))?.held ??
+      Array.from({ length: MAX_SLOTS }, () => FREE);
+    const free = held.flatMap((s, i) => (s === FREE ? [i] : []));
+    const assigned = slots.flatMap((s, k) => {
+      const q = free[k];
+      return q === undefined ? [] : [{ s, q }];
+    });
+    if (assigned.length < slots.length) throw new DailyLimitError();
+    tx.set(ref, {
+      date: nb.date,
+      start: nb.start,
+      end: nb.end,
+      uid: me.uid,
+      maskedName: maskName(me.name),
+      purpose: nb.purpose,
+      createdAt: serverTimestamp(),
+    });
+    const next = [...held];
+    for (const { s, q } of assigned) {
+      next[q] = s;
+      tx.set(slotRef(nb.date, s), { bookingId: ref.id, uid: me.uid, date: nb.date, slot: s, q });
+    }
+    tx.set(claimRef(me.uid, nb.date), { uid: me.uid, date: nb.date, held: next });
+    tx.set(detailsRef(ref.id), {
+      uid: me.uid,
+      name: me.name,
+      email: me.email,
+      studentId: nb.studentId,
+    });
+    tx.set(doc(db, "users", me.uid), { studentId: nb.studentId });
+  });
+  return ref.id;
+};
+
+/** 고른 칸만 취소한다. 남는 앞 구간은 원래 예약을 줄여 쓰고, 떨어진 뒤 구간은 새 예약으로 만든다. */
+export const cancelSlots = async (booking: Booking, picked: ReadonlySet<number>): Promise<void> => {
+  const plan = planCancel(booking, picked);
+  const batch = writeBatch(db);
+  for (const s of plan.removed) batch.delete(slotRef(booking.date, s));
+  switch (plan.kind) {
+    case "deleteAll":
+      batch.delete(bookingRef(booking.id));
+      batch.delete(detailsRef(booking.id));
+      break;
+    case "shrink": {
+      batch.update(bookingRef(booking.id), { start: plan.keep.start, end: plan.keep.end });
+      const details = plan.split.length > 0 ? await readDetails(booking.id) : null;
+      for (const part of plan.split) {
+        if (details === null) throw new MissingDetailsError(booking.id);
+        const ref = doc(collection(db, "bookings"));
+        batch.set(ref, {
+          date: booking.date,
+          start: part.start,
+          end: part.end,
+          uid: booking.uid,
+          maskedName: booking.maskedName,
+          purpose: booking.purpose,
+          createdAt: serverTimestamp(),
+        });
+        const { id: _old, ...copy } = details;
+        batch.set(detailsRef(ref.id), copy);
+        for (const s of range(part.start, part.end))
+          batch.update(slotRef(booking.date, s), { bookingId: ref.id });
+      }
+      break;
+    }
+    default: {
+      const unreachable: never = plan;
+      return unreachable;
+    }
+  }
+  await releaseClaims(batch, booking.uid, booking.date, plan.removed);
+  await batch.commit();
+};
+
+export type ForceCancel = {
+  readonly booking: Booking;
+  readonly details: BookingDetails | null;
+  readonly reason: string;
+  readonly by: string;
+};
+
+/** 강제 취소하고 취소 기록 ID를 돌려준다. 메일은 이 기록을 보고 Apps Script가 보낸다. */
+export const forceCancel = async ({
+  booking,
+  details,
+  reason,
+  by,
+}: ForceCancel): Promise<string> => {
+  const batch = writeBatch(db);
+  const log = doc(collection(db, "cancelLogs"));
+  batch.delete(bookingRef(booking.id));
+  if (details) batch.delete(detailsRef(booking.id));
+  for (const s of range(booking.start, booking.end)) batch.delete(slotRef(booking.date, s));
+  batch.set(log, {
+    date: booking.date,
+    start: booking.start,
+    end: booking.end,
+    name: details?.name ?? booking.maskedName,
+    email: details?.email ?? "",
+    by,
+    reason,
+    at: serverTimestamp(),
+  });
+  await releaseClaims(batch, booking.uid, booking.date, range(booking.start, booking.end));
+  await batch.commit();
+  return log.id;
+};

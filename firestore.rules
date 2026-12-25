@@ -2,26 +2,285 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isAdmin() {
-      return request.auth != null &&
-        request.auth.token.email in [
-          'jiyoon01746@gmail.com',
-          'kusis.midnight@gmail.com'
-        ];
+    // 기존 사이트의 컨렉션(실명·학번·이메일·비밀번호 해시)은 전환 뒤 아무도 읽거나 쓰지 못한다.
+    // 이 규칙을 배포하는 순간 기존 사이트는 멈추므로 README의 전환 순서를 따른다. 이관 스크립트는 Admin SDK라 규칙과 무관하다.
+    match /reservations/{id} {
+      allow read, write: if false;
+    }
+    match /reservationSlots/{id} {
+      allow read, write: if false;
+    }
+    match /cancellationLogs/{id} {
+      allow read, write: if false;
     }
 
-    match /reservations/{reservationId} {
-      allow read, create, delete: if true;
-      allow update: if isAdmin();
+    // ===== 새 앱(web/) =====
+    // 시간은 30분 칸 번호(0 = 00:00, 47 = 23:30, 48 = 24:00), 기준 시간대는 한국(UTC+9)이다.
+
+    function kuUser() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower().matches('^[a-z0-9._%+-]+@korea[.]ac[.]kr$');
+    }
+    function myEmail() { return request.auth.token.email.lower(); }
+    function isStaff() {
+      return kuUser() && exists(/databases/$(database)/documents/admins/$(myEmail()));
+    }
+    function isSuper() {
+      return kuUser() && get(/databases/$(database)/documents/meta/roles).data.superEmail == myEmail();
     }
 
-    match /reservationSlots/{slotId} {
-      allow read, create, delete: if true;
-      allow update: if false;
+    function twoDigits(n) { return n < 10 ? '0' + string(n) : string(n); }
+    function koreaToday() {
+      let t = request.time + duration.value(9, 'h');
+      return string(t.year()) + '-' + twoDigits(t.month()) + '-' + twoDigits(t.day());
+    }
+    function slotId(date, s) { return date + '_' + (s < 10 ? '0' + string(s) : string(s)); }
+    function slotTime(date, s) {
+      let d = date.split('-');
+      return timestamp.date(int(d[0]), int(d[1]), int(d[2])) + duration.value(s * 30 - 540, 'm');
     }
 
-    match /cancellationLogs/{logId} {
-      allow create, read: if isAdmin();
+    // 예약 범위 [start, end)의 칸은 모두 이 예약을 가리켜야 하고, 범위에서 빠진 칸은 더 이상 가리키면 안 된다.
+    // 규칙 언어에 반복문이 없어 최대 12칸(6시간)을 하나씩 펼쳐 검사한다.
+    function slotPointsAt(id, date, s) {
+      let p = /databases/$(database)/documents/slots/$(slotId(date, s));
+      return existsAfter(p) && getAfter(p).data.bookingId == id;
+    }
+    function slotOk(id, o, n, k) {
+      let s = o.start + k;
+      return o.end - o.start <= k || slotPointsAt(id, o.date, s) == (s >= n.start && s < n.end);
+    }
+    // 만들기와 통째 취소는 검사를 줄인 전용 함수를 쓴다. slotsMatch로 12칸을 검사하면 평가당 식 1000개 한도를 넘는다.
+    function covered(id, b, k) {
+      return b.end - b.start <= k
+        || getAfter(/databases/$(database)/documents/slots/$(slotId(b.date, b.start + k))).data.bookingId == id;
+    }
+    function allCovered(id, b) {
+      return covered(id, b, 0) && covered(id, b, 1) && covered(id, b, 2) && covered(id, b, 3)
+        && covered(id, b, 4) && covered(id, b, 5) && covered(id, b, 6) && covered(id, b, 7)
+        && covered(id, b, 8) && covered(id, b, 9) && covered(id, b, 10) && covered(id, b, 11);
+    }
+    function freed(id, b, k) {
+      return b.end - b.start <= k || !slotPointsAt(id, b.date, b.start + k);
+    }
+    function allFreed(id, b) {
+      return freed(id, b, 0) && freed(id, b, 1) && freed(id, b, 2) && freed(id, b, 3)
+        && freed(id, b, 4) && freed(id, b, 5) && freed(id, b, 6) && freed(id, b, 7)
+        && freed(id, b, 8) && freed(id, b, 9) && freed(id, b, 10) && freed(id, b, 11);
+    }
+    function slotsMatch(id, o, n) {
+      return slotOk(id, o, n, 0) && slotOk(id, o, n, 1) && slotOk(id, o, n, 2) && slotOk(id, o, n, 3)
+        && slotOk(id, o, n, 4) && slotOk(id, o, n, 5) && slotOk(id, o, n, 6) && slotOk(id, o, n, 7)
+        && slotOk(id, o, n, 8) && slotOk(id, o, n, 9) && slotOk(id, o, n, 10) && slotOk(id, o, n, 11);
+    }
+    function bookingCovers(bid, date, s, uid) {
+      let p = /databases/$(database)/documents/bookings/$(bid);
+      return existsAfter(p) && getAfter(p).data.uid == uid && getAfter(p).data.date == date
+        && getAfter(p).data.start <= s && s < getAfter(p).data.end;
+    }
+    // 하루 6시간 합산: 사용자·날짜마다 dayClaims 문서의 held에 12자리가 있고, 예약된 칸은 한 자리(q)를 차지해야 한다.
+    // 자리는 그 칸이 실제로 지워질 때만 비울 수 있어, 한 사람이 하루에 가진 칸은 12개를 넘지 못한다.
+    function claimPath(uid, date) {
+      return /databases/$(database)/documents/dayClaims/$(uid + '_' + date);
+    }
+    function heldBy(uid, date, s) {
+      let p = /databases/$(database)/documents/slots/$(slotId(date, s));
+      return existsAfter(p) && getAfter(p).data.uid == uid;
+    }
+    function heldShape(h) {
+      return h is list && h.size() == 12
+        && h[0] is int && h[1] is int && h[2] is int && h[3] is int && h[4] is int && h[5] is int
+        && h[6] is int && h[7] is int && h[8] is int && h[9] is int && h[10] is int && h[11] is int;
+    }
+    function entryKept(c, n, i) {
+      return c.held[i] == n[i] || c.held[i] < 0 || !heldBy(c.uid, c.date, c.held[i]);
+    }
+    function entriesKept(c, n) {
+      return entryKept(c, n, 0) && entryKept(c, n, 1) && entryKept(c, n, 2) && entryKept(c, n, 3)
+        && entryKept(c, n, 4) && entryKept(c, n, 5) && entryKept(c, n, 6) && entryKept(c, n, 7)
+        && entryKept(c, n, 8) && entryKept(c, n, 9) && entryKept(c, n, 10) && entryKept(c, n, 11);
+    }
+    function ownBookingNotOver(id) {
+      let p = /databases/$(database)/documents/bookings/$(id);
+      return exists(p) && get(p).data.uid == request.auth.uid
+        && slotTime(get(p).data.date, get(p).data.end) > request.time;
+    }
+    function validBooking(b) {
+      return b.keys().hasOnly(['date', 'start', 'end', 'uid', 'maskedName', 'purpose', 'createdAt'])
+        && b.date is string && b.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && b.start is int && b.end is int && b.start >= 0 && b.end <= 48
+        && b.end - b.start >= 1 && b.end - b.start <= 12
+        && b.uid == request.auth.uid
+        && b.maskedName is string && b.maskedName.size() <= 20
+        && b.purpose is string && b.purpose.size() >= 1 && b.purpose.size() <= 100
+        && b.createdAt == request.time;
+    }
+
+    match /bookings/{id} {
+      allow read: if kuUser();
+      allow create: if kuUser() && validBooking(request.resource.data)
+        && slotTime(request.resource.data.date, request.resource.data.start) > request.time
+        && allCovered(id, request.resource.data)
+        && existsAfter(/databases/$(database)/documents/bookingDetails/$(id));
+      // 본인은 예약을 줄이기만 할 수 있고, 빠지는 칸은 아직 시작하지 않은 시간이어야 한다.
+      allow update: if kuUser() && resource.data.uid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['start', 'end'])
+        && request.resource.data.start >= resource.data.start
+        && request.resource.data.end <= resource.data.end
+        && request.resource.data.end > request.resource.data.start
+        && (request.resource.data.start == resource.data.start
+          || slotTime(resource.data.date, resource.data.start) > request.time)
+        && (request.resource.data.end == resource.data.end
+          || slotTime(resource.data.date, request.resource.data.end) > request.time)
+        && slotsMatch(id, resource.data, request.resource.data);
+      allow delete: if kuUser()
+        && ((resource.data.uid == request.auth.uid && slotTime(resource.data.date, resource.data.start) > request.time)
+          || isStaff())
+        && allFreed(id, resource.data);
+    }
+
+    match /slots/{sid} {
+      // 어느 칸이 찼는지는 로그인 없이도 볼 수 있다. 카카오톡 안에서는 Google 로그인이 막히기 때문이다.
+      // 이름과 목적은 bookings에만 있어 학교 계정만 읽는다. 로그인하지 않은 조회는 오늘부터, 한 번에 일주일치(7일 × 48칸)까지다.
+      // 칸에는 uid가 있어, 지난 기록까지 열면 한 사람의 이용 내역을 이어 볼 수 있다.
+      allow get: if kuUser();
+      allow list: if kuUser() || (request.query.limit <= 336 && resource.data.date >= koreaToday());
+      allow create: if kuUser()
+        && request.resource.data.keys().hasOnly(['bookingId', 'uid', 'date', 'slot', 'q'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.slot is int
+        && sid == slotId(request.resource.data.date, request.resource.data.slot)
+        && bookingCovers(request.resource.data.bookingId, request.resource.data.date, request.resource.data.slot, request.auth.uid)
+        && request.resource.data.q is int && request.resource.data.q >= 0 && request.resource.data.q < 12
+        && getAfter(claimPath(request.auth.uid, request.resource.data.date)).data.held[request.resource.data.q]
+          == request.resource.data.slot;
+      allow update: if kuUser() && resource.data.uid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['bookingId'])
+        && bookingCovers(request.resource.data.bookingId, resource.data.date, resource.data.slot, request.auth.uid);
+      // 칸을 지우는 요청은 그 칸이 차지하던 하루 한도 자리도 비워야 한다. q가 없는 칸은 이관한 기존 예약이다.
+      allow delete: if kuUser() && (resource.data.uid == request.auth.uid || isStaff())
+        && !bookingCovers(resource.data.bookingId, resource.data.date, resource.data.slot, resource.data.uid)
+        && (!('q' in resource.data)
+          || getAfter(claimPath(resource.data.uid, resource.data.date)).data.held[resource.data.q] != resource.data.slot);
+    }
+
+    match /dayClaims/{id} {
+      allow read: if kuUser() && (resource == null || resource.data.uid == request.auth.uid || isStaff());
+      allow create: if kuUser()
+        && request.resource.data.keys().hasOnly(['uid', 'date', 'held'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.date is string
+        && id == request.auth.uid + '_' + request.resource.data.date
+        && heldShape(request.resource.data.held);
+      allow update: if kuUser() && (resource.data.uid == request.auth.uid || isStaff())
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['held'])
+        && heldShape(request.resource.data.held)
+        && entriesKept(resource.data, request.resource.data.held);
+      allow delete: if false;
+    }
+
+    match /bookingDetails/{id} {
+      allow read: if kuUser() && (resource.data.uid == request.auth.uid || isStaff());
+      allow create: if kuUser()
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'email', 'studentId'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == myEmail()
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40
+        && request.resource.data.studentId is string && request.resource.data.studentId.matches('^[0-9]{10}$')
+        && existsAfter(/databases/$(database)/documents/bookings/$(id))
+        && getAfter(/databases/$(database)/documents/bookings/$(id)).data.uid == request.auth.uid;
+      // 학번만 고칠 수 있다. 본인은 아직 끝나지 않은 예약만, 관리자는 지난 기록까지 바로잡을 수 있다.
+      allow update: if kuUser()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['studentId'])
+        && request.resource.data.studentId is string && request.resource.data.studentId.matches('^[0-9]{10}$')
+        && (isStaff() || (resource.data.uid == request.auth.uid && ownBookingNotOver(id)));
+      allow delete: if kuUser() && (resource.data.uid == request.auth.uid || isStaff())
+        && !existsAfter(/databases/$(database)/documents/bookings/$(id));
+    }
+
+    match /users/{uid} {
+      allow read: if kuUser() && request.auth.uid == uid;
+      allow write: if kuUser() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['studentId'])
+        && request.resource.data.studentId.matches('^[0-9]{10}$');
+    }
+
+    // 권한 변경(추가·해제·슈퍼 관리자 넘기기)은 같은 요청에서 roleLogs에 기록을 남기고
+    // meta/roles.lastLog를 그 기록으로 바꿔야 한다. 기록 없는 변경도, 변경 없는 기록도 만들 수 없다.
+    function rolesPath() { return /databases/$(database)/documents/meta/roles; }
+    function adminPath(email) { return /databases/$(database)/documents/admins/$(email); }
+    function newRoleLog(action, target) {
+      let roles = getAfter(rolesPath()).data;
+      let log = getAfter(/databases/$(database)/documents/roleLogs/$(roles.lastLog)).data;
+      return roles.lastLog != get(rolesPath()).data.get('lastLog', '')
+        && log.action == action && log.target == target
+        && log.by == myEmail() && log.at == request.time;
+    }
+    // 슈퍼 관리자는 그대로이고, 새 기록대로 관리자가 실제로 추가되거나 해제됐다.
+    function adminChangeLogged() {
+      let log = getAfter(/databases/$(database)/documents/roleLogs/$(request.resource.data.lastLog)).data;
+      let before = exists(adminPath(log.target));
+      let after = existsAfter(adminPath(log.target));
+      return newRoleLog(log.action, log.target)
+        && ((log.action == 'grant' && !before && after) || (log.action == 'revoke' && before && !after));
+    }
+
+    // 관리자 목록. 문서 ID는 소문자 이메일이고, 슈퍼 관리자는 meta/roles.superEmail 한 명이다.
+    match /admins/{email} {
+      allow read: if isStaff() || (kuUser() && email == myEmail());
+      allow create: if isSuper()
+        && email.matches('^[a-z0-9._%+-]+@korea[.]ac[.]kr$')
+        && request.resource.data.keys().hasOnly(['name', 'grantedBy', 'grantedAt'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40
+        && request.resource.data.grantedBy == myEmail()
+        && request.resource.data.grantedAt == request.time
+        && newRoleLog('grant', email);
+      allow delete: if isSuper() && email != myEmail() && newRoleLog('revoke', email);
+    }
+
+    match /meta/roles {
+      allow read: if isStaff();
+      // 슈퍼 관리자 넘기기는 이미 관리자인 사람에게만. 넘긴 사람은 admins에 남아 관리자가 된다.
+      // 추가·해제는 superEmail은 그대로 두고 lastLog만 바꾼다.
+      allow update: if isSuper()
+        && request.resource.data.keys().hasOnly(['superEmail', 'updatedAt', 'lastLog'])
+        && request.resource.data.updatedAt == request.time
+        && ((request.resource.data.superEmail != resource.data.superEmail
+            && exists(adminPath(request.resource.data.superEmail))
+            && newRoleLog('transfer', request.resource.data.superEmail))
+          || (request.resource.data.superEmail == resource.data.superEmail && adminChangeLogged()));
+    }
+
+    match /roleLogs/{id} {
+      allow read: if isStaff();
+      allow create: if isSuper()
+        && request.resource.data.keys().hasOnly(['action', 'target', 'by', 'at'])
+        && request.resource.data.action in ['grant', 'revoke', 'transfer']
+        && request.resource.data.target is string
+        && request.resource.data.by == myEmail()
+        && request.resource.data.at == request.time
+        && getAfter(rolesPath()).data.lastLog == id;
+      allow update, delete: if false;
+    }
+
+    match /meta/handover {
+      allow read: if isStaff();
+      allow write: if isStaff()
+        && request.resource.data.keys().hasOnly(['done', 'updatedBy', 'updatedAt'])
+        && request.resource.data.done is list && request.resource.data.done.size() <= 20
+        && request.resource.data.updatedBy == myEmail()
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    match /cancelLogs/{id} {
+      allow read: if isStaff();
+      allow create: if isStaff()
+        && request.resource.data.keys().hasOnly(['date', 'start', 'end', 'name', 'email', 'by', 'reason', 'at'])
+        && request.resource.data.by == myEmail()
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() >= 1 && request.resource.data.reason.size() <= 200
+        && request.resource.data.at == request.time;
       allow update, delete: if false;
     }
   }
