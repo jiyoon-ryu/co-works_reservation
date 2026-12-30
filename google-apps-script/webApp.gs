@@ -21,6 +21,11 @@ const RATE_WINDOW_SECONDS = 600;
 // 한 사람이 예약·본인 취소로 받는 메일 수. 마지막 메일 뒤 6시간(캐시 최대 보관 시간)이 지나면 다시 셉니다.
 const MAIL_LIMIT = 20;
 const MAIL_WINDOW_SECONDS = 6 * 60 * 60;
+// 관리자 한 사람이 보낼 수 있는 강제 취소 메일 수. 행사 때 며칠치를 한꺼번에 취소할 만큼은 두고, 세는 방식은 위와 같습니다.
+const FORCE_MAIL_LIMIT = 30;
+// 메일에 넣는 이름과 취소 사유의 최대 글자 수
+const NAME_MAX = 40;
+const REASON_MAX = 200;
 // 전환 전 예약은 Gmail 주소라, 강제 취소 메일은 학교 주소가 아니어도 보냅니다.
 const ANY_EMAIL = /^[^\s@,;<>]+@[^\s@,;<>]+[.][^\s@,;<>]+$/;
 // 확정·강제 취소 메일은 방금 생긴 예약·기록에만 한 번 보냅니다.
@@ -97,6 +102,10 @@ function withinRateLimit(uid) {
 
 function withinMailLimit(uid) {
   return countUp("mail:" + uid, MAIL_LIMIT, MAIL_WINDOW_SECONDS);
+}
+
+function withinForceMailLimit(uid) {
+  return countUp("forcemail:" + uid, FORCE_MAIL_LIMIT, MAIL_WINDOW_SECONDS);
 }
 
 // 동시에 온 요청이 같은 값을 읽고 한도를 넘지 않도록 잠그고 셉니다.
@@ -190,6 +199,14 @@ function isFresh(date) {
   return date instanceof Date && Math.abs(Date.now() - date.getTime()) < FRESH_MS;
 }
 
+// 보안 규칙이 이미 막지만, 규칙을 거치지 않고 쓴 기록으로도 이상한 메일이 나가지 않게 한 번 더 봅니다.
+function isValidLog(log) {
+  return typeof log.date === "string" && DATE.test(log.date)
+    && Number.isInteger(log.start) && Number.isInteger(log.end)
+    && log.start >= 0 && log.end <= 48 && log.start < log.end
+    && typeof log.name === "string" && typeof log.reason === "string";
+}
+
 // 본인 예약의 확정 메일. 받는 사람과 내용은 Firestore의 예약자 정보에서 가져옵니다.
 function sendBookingConfirmed(ctx, data) {
   if (typeof data.bookingId !== "string" || data.bookingId === "") throw new Error("bookingId가 필요합니다.");
@@ -241,17 +258,21 @@ function sendForceCancelled(ctx, data) {
   const log = readDoc(ctx.token, "cancelLogs/" + data.logId);
   if (!log || log.by !== ctx.user.email) return { ok: false, message: "본인이 남긴 취소 기록이 아닙니다." };
   if (!isFresh(log.at)) return { ok: false, message: "방금 남긴 취소 기록이 아닙니다." };
+  if (!isValidLog(log)) return { ok: false, message: "취소 기록 형식이 올바르지 않습니다." };
   const to = String(log.email || "").toLowerCase();
   if (!ANY_EMAIL.test(to)) return { ok: false, message: "예약자 이메일이 없어 보내지 못했습니다." };
+  // 한도를 먼저 봅니다. 순서를 바꾸면 한도에 걸려 못 보낸 메일이 보낸 것으로 기억됩니다.
+  if (!withinForceMailLimit(ctx.user.uid)) return { ok: false, message: "Too many mails" };
   if (!firstTime("sent:force:" + data.logId)) return { ok: true, skipped: "already sent" };
 
+  const name = log.name.replace(/\s+/g, " ").trim().slice(0, NAME_MAX) || "예약자";
   const timeRange = slotLabel(log.start) + "–" + slotLabel(log.end);
   GmailApp.sendEmail(to, "[코웍스 예약 취소] " + log.date + " " + timeRange, [
-    log.name + "님, 코웍스 공간 예약이 관리자에 의해 취소되었습니다.",
+    name + "님, 코웍스 공간 예약이 관리자에 의해 취소되었습니다.",
     "",
     "- 날짜: " + log.date,
     "- 시간: " + timeRange,
-    "- 취소 사유: " + log.reason,
+    "- 취소 사유: " + log.reason.slice(0, REASON_MAX),
     "- 취소 처리: 관리자"
   ].join("\n"));
   return { ok: true };

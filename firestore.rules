@@ -285,6 +285,19 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time;
     }
 
+    // 강제 취소 메일의 받는 사람과 내용은 이 기록에서 나온다. 사유 말고는 관리자가 지어낼 수 없도록 지워지는 예약과 맞춘다.
+    // 옮긴 기존 예약은 Gmail 주소일 수 있어, 주소 형식이 아니라 예약자 정보와 같은지를 본다.
+    function logMatchesBooking(id, log) {
+      let b = get(/databases/$(database)/documents/bookings/$(id)).data;
+      let details = /databases/$(database)/documents/bookingDetails/$(id);
+      return log.date == b.date
+        && log.start is int && log.start == b.start
+        && log.end is int && log.end == b.end
+        && (exists(details)
+          ? log.name == get(details).data.name && log.email == get(details).data.email
+          : log.name == b.maskedName && log.email == '');
+    }
+
     // 문서 ID는 취소한 예약의 ID다. 그 예약이 이번 요청에서 실제로 지워질 때만 기록을 남길 수 있다.
     match /cancelLogs/{id} {
       allow read: if isStaff();
@@ -292,6 +305,7 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/bookings/$(id))
         && !existsAfter(/databases/$(database)/documents/bookings/$(id))
         && request.resource.data.keys().hasOnly(['date', 'start', 'end', 'name', 'email', 'by', 'reason', 'at'])
+        && logMatchesBooking(id, request.resource.data)
         && request.resource.data.by == myEmail()
         && request.resource.data.reason is string
         && request.resource.data.reason.size() >= 1 && request.resource.data.reason.size() <= 200
