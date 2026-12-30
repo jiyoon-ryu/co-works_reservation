@@ -242,7 +242,7 @@ PR을 열면 GitHub Actions가 위 세 가지를 돌리고 미리보기 채널�
 
 카카오톡 안의 브라우저에서는 Google 로그인이 막히므로, 로그인 없이 `slots`로 찬 시간만 보여 주고 예약은 기본 브라우저로 넘깁니다. 이름과 목적은 `bookings`에만 있어 로그인해야 보입니다.
 
-규칙이 서버에서 막는 것: 학교 계정이 아닌 접근(찬 칸 조회만 예외), 6시간을 넘는 예약, 한 사람의 하루 합계 6시간 초과, 지난 시간(한국 시각) 예약, 오늘(한국 날짜)부터 90일 뒤를 넘는 날짜의 예약, 칸 문서 없이 만든 예약(=겨친 예약), 이미 가진 칸을 새 예약으로 돌려 같은 시간에 겹쳐 쌓은 예약, 남의 예약 수정·취소, 지난 칸 취소, 슈퍼 관리자가 아닌 사람의 권한 변경, 기록(`roleLogs`)을 남기지 않은 권한 변경, 기록(`cancelLogs`)을 남기지 않은 강제 취소, 지운 예약과 날짜·시간·이름·이메일이 다른 취소 기록, 예약자 정보(`bookingDetails`)를 남겨 둔 예약 삭제.
+규칙이 서버에서 막는 것: 학교 계정이 아니거나 Google이 아닌 방식(이메일/비밀번호 등)으로 로그인한 접근(찬 칸 조회만 예외), 6시간을 넘는 예약, 한 사람의 하루 합계 6시간 초과, 지난 시간(한국 시각) 예약, 오늘(한국 날짜)부터 90일 뒤를 넘는 날짜의 예약, 칸 문서 없이 만든 예약(=겨친 예약), 이미 가진 칸을 새 예약으로 돌려 같은 시간에 겹쳐 쌓은 예약, 남의 예약 수정·취소, 지난 칸 취소, 슈퍼 관리자가 아닌 사람의 권한 변경, 기록(`roleLogs`)을 남기지 않은 권한 변경, 기록(`cancelLogs`)을 남기지 않은 강제 취소, 지운 예약과 날짜·시간·이름·이메일이 다른 취소 기록, 예약자 정보(`bookingDetails`)를 남겨 둔 예약 삭제.
 
 ### 테스트 사이트
 
@@ -262,7 +262,7 @@ bun run deploy:test
 **미리 해 둘 것** (기존 사이트에 영향 없음)
 
 1. 테스트 사이트에서 로그인·예약·취소·관리자 화면·메일·캘린더를 확인합니다. 브라우저 개발자 도구 콘솔에 `Content-Security-Policy` 위반 경고가 있는지도 봅니다(아래 "보안 설정").
-2. 운영 Firebase 콘솔 → Authentication에서 **Google** 로그인을 켜고, 승인된 도메인에 배포 주소가 있는지 확인합니다.
+2. 운영 Firebase 콘솔 → Authentication에서 **Google** 로그인을 켜고, 승인된 도메인에 배포 주소가 있는지 확인합니다. 새 보안 규칙과 `webApp.gs`는 Google로 로그인한 학교 계정만 받습니다.
 3. 아래 "Apps Script 설정"대로 운영용 `webApp.gs`를 배포하고 GitHub 변수 `VITE_APPS_SCRIPT_URL`을 넣습니다. 캘린더도 쓸 거라면 `VITE_CALENDAR_SYNC=true`로 켭니다.
 4. 아래 "보안 설정"대로 Firebase 브라우저 API 키에 API 제한을 겁니다.
 5. 운영 Firestore 콘솔에서 첫 슈퍼 관리자를 직접 만듭니다. `meta/roles` 문서에 `superEmail: "이름@korea.ac.kr"`, `admins/이름@korea.ac.kr` 문서에 `name`, `grantedBy: "console"`, `grantedAt`(timestamp)을 넣습니다. 이후 관리자 추가는 앱의 권한 관리에서 합니다.
@@ -279,8 +279,9 @@ bun run deploy:test
 
 11. 운영 주소에서 로그인·예약·취소·메일·캘린더를 한 번씩 확인합니다.
 12. 기존 메일 스크립트(`emailWebApp.gs`)와 코드에 시크릿이 공개돼 있는 기존 캘린더 스크립트를 "배포 관리"에서 보관 처리해 아무도 부르지 못하게 합니다.
+13. 운영 Firebase 콘솔 → Authentication → 로그인 방법에서 **이메일/비밀번호**가 켜져 있으면 끕니다. 기존 `admin.html`만 쓰던 방식입니다. 새 보안 규칙이 이미 이 방식의 접근을 막지만, 쓰지 않는 로그인 통로를 남겨 두지 않기 위해서입니다.
 
-**되돌리기**: 기존 예약은 옮긴 뒤에도 지워지지 않습니다. main에 합치기 전이라면 `git checkout origin/main -- firestore.rules && firebase deploy --only firestore:rules --project default`로 기존 사이트가 다시 동작합니다. 합친 뒤라면 합친 커밋을 되돌려(revert) main에 올리고, 되돌린 `firestore.rules`를 배포합니다. 새 앱에서 만든 예약은 기존 사이트에 나오지 않습니다. 되돌린 뒤에는 `web` 폴더에서 `bun scripts/migrate-legacy.ts --undo`로 옮겨 둔 예약을 새 앱에서 지웁니다. 그대로 두면 다시 전환할 때, 그사이 기존 사이트에서 취소된 예약이 남아 자리를 막습니다.
+**되돌리기**: 기존 예약은 옮긴 뒤에도 지워지지 않습니다. main에 합치기 전이라면 `git checkout origin/main -- firestore.rules && firebase deploy --only firestore:rules --project default`로 기존 사이트가 다시 동작합니다. 합친 뒤라면 합친 커밋을 되돌려(revert) main에 올리고, 되돌린 `firestore.rules`를 배포합니다. 13번에서 이메일/비밀번호 로그인을 껐다면 다시 켜야 기존 `admin.html`에 로그인할 수 있습니다. 새 앱에서 만든 예약은 기존 사이트에 나오지 않습니다. 되돌린 뒤에는 `web` 폴더에서 `bun scripts/migrate-legacy.ts --undo`로 옮겨 둔 예약을 새 앱에서 지웁니다. 그대로 두면 다시 전환할 때, 그사이 기존 사이트에서 취소된 예약이 남아 자리를 막습니다.
 
 ### 알려진 한계
 
