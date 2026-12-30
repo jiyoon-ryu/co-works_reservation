@@ -154,10 +154,14 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 16px 20px 12px;
+  padding: 8px 20px 6px;
 }
 .week-head .btn {
   margin-right: 4px;
+}
+.week-head .icon-btn {
+  width: 36px;
+  height: 36px;
 }
 .week-head h1 {
   font-size: 20px;
@@ -176,19 +180,20 @@
   padding: 0 16px 0 12px;
 }
 .wg-dayhead {
-  text-align: center;
-  padding: 4px 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding-bottom: 6px;
   font-size: 12px;
   color: var(--muted);
 }
 .wg-dayhead b {
-  width: 32px;
-  height: 32px;
-  margin: 2px auto 0;
+  height: 28px;
   display: grid;
   place-items: center;
   border-radius: 50%;
-  font-size: 16px;
+  font-size: 15px;
   color: var(--text);
   font-weight: 700;
 }
@@ -201,6 +206,7 @@
   color: var(--sat);
 }
 .wg-dayhead.today b {
+  width: 28px;
   background: var(--primary);
   color: var(--on-primary);
 }
