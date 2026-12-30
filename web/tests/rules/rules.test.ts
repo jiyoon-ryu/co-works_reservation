@@ -10,6 +10,7 @@ import firebase from "firebase/compat/app";
 import "firebase/compat/firestore";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { accountName, maskName } from "../../src/domain/time";
 
 type Db = firebase.firestore.Firestore;
 
@@ -43,8 +44,18 @@ beforeEach(async () => {
   });
 });
 
-const ku = (uid: string, email = `${uid}@korea.ac.kr`): Db =>
-  env.authenticatedContext(uid, { email, email_verified: true }).firestore();
+/** 학교 Google 계정의 이름 모양. 맨 앞에 보이지 않는 문자가, 뒤에 소속이 붙는다. */
+const schoolName = (name: string): string => `\u200D${name}[ 학부재학 / 컴퓨터학과 ]`;
+
+/** 기본 이름은 bookingDoc·detailsDoc의 김민수와 같다. name이 null이면 토큰에 이름이 없다. */
+const ku = (
+  uid: string,
+  email = `${uid}@korea.ac.kr`,
+  name: string | null = schoolName("김민수"),
+): Db =>
+  env
+    .authenticatedContext(uid, { email, email_verified: true, ...(name === null ? {} : { name }) })
+    .firestore();
 
 const kstDate = (offsetDays: number): string =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(
@@ -88,7 +99,11 @@ const slotsOf = (r: Range): number[] =>
 const heldList = (slots: readonly number[]): number[] =>
   Array.from({ length: Math.max(12, slots.length) }, (_, i) => slots[i] ?? -1);
 
-type BookOptions = { readonly skip?: readonly number[]; readonly prior?: readonly number[] };
+type Names = { readonly name?: string; readonly maskedName?: string };
+type BookOptions = Names & {
+  readonly skip?: readonly number[];
+  readonly prior?: readonly number[];
+};
 
 /** 앱과 같은 모양으로 예약한다. prior는 그날 이미 자리를 차지한 칸들이다. */
 const book = (
@@ -96,10 +111,10 @@ const book = (
   uid: string,
   id: string,
   r: Range,
-  { skip = [], prior = [] }: BookOptions = {},
+  { skip = [], prior = [], name = "김민수", maskedName = "김*수" }: BookOptions = {},
 ) => {
   const batch = db.batch();
-  batch.set(db.doc(`bookings/${id}`), bookingDoc(r, uid));
+  batch.set(db.doc(`bookings/${id}`), { ...bookingDoc(r, uid), maskedName });
   for (const [k, s] of slotsOf(r).entries()) {
     if (!skip.includes(s)) {
       batch.set(db.doc(`slots/${slotKey(r.date, s)}`), {
@@ -116,7 +131,7 @@ const book = (
     date: r.date,
     held: heldList([...prior, ...slotsOf(r)]),
   });
-  batch.set(db.doc(`bookingDetails/${id}`), detailsDoc(uid));
+  batch.set(db.doc(`bookingDetails/${id}`), { ...detailsDoc(uid), name });
   return batch.commit();
 };
 
@@ -158,13 +173,14 @@ const splitAfterFirst = (
   id: string,
   r: Range,
   held: readonly number[] | null,
+  { name = "김민수", maskedName = "김*수" }: Names = {},
 ) => {
   const batch = db.batch();
   const tail = { ...r, start: r.start + 2 };
   batch.delete(db.doc(`slots/${slotKey(r.date, r.start + 1)}`));
   batch.update(db.doc(`bookings/${id}`), { start: r.start, end: r.start + 1 });
-  batch.set(db.doc(`bookings/${id}-tail`), bookingDoc(tail, uid));
-  batch.set(db.doc(`bookingDetails/${id}-tail`), detailsDoc(uid));
+  batch.set(db.doc(`bookings/${id}-tail`), { ...bookingDoc(tail, uid), maskedName });
+  batch.set(db.doc(`bookingDetails/${id}-tail`), { ...detailsDoc(uid), name });
   for (const s of slotsOf(tail)) {
     batch.update(db.doc(`slots/${slotKey(r.date, s)}`), { bookingId: `${id}-tail` });
   }
@@ -318,6 +334,96 @@ describe("예약 만들기", () => {
     const at = (days: number) => ({ date: kstDate(days), start: 0, end: 1 });
     await assertFails(book(ku("minsu"), "minsu", "b1", at(91)));
     await assertFails(book(ku("minsu"), "minsu", "b2", at(365 * 5)));
+  });
+});
+
+describe("예약자 이름", () => {
+  const r = tomorrow(20, 21);
+  const bookAs = (displayName: string | null, names: Names) =>
+    book(ku("minsu", undefined, displayName), "minsu", "b1", r, names);
+
+  test.each([
+    "김민수",
+    "김민",
+    "김",
+    "남궁민수",
+    "가나다라마바사아자차카타파하",
+    "KIM MINSU",
+    "Mary Jane Watson-Parker",
+    "Li",
+    "José García",
+    "José García".normalize("NFD"),
+    "Nguyễn Văn An",
+    "O’Brien 😀",
+    "Kim 𠮷野",
+    "김 Minsu",
+    "김민수 (Kim)",
+    "王小明",
+    "たなか",
+    "김민수".normalize("NFD"),
+    "김".normalize("NFD"),
+    "김민수😀",
+    "😀",
+    "😀김",
+    "👍🏽김민수👍🏽",
+    "𠮷野家",
+    "Иван Петров",
+    "\u3000김민수\u00A0",
+    "가".repeat(45),
+    "A".repeat(45),
+  ])("앱이 계산한 이름과 가린 이름으로 예약된다: %s", async (raw) => {
+    const name = accountName(schoolName(raw), "minsu@korea.ac.kr");
+    await assertSucceeds(bookAs(schoolName(raw), { name, maskedName: maskName(name) }));
+  });
+
+  test.each([
+    ["이름 없음", null],
+    ["빈 이름", ""],
+    ["소속만 있음", schoolName("")],
+  ])(
+    "Google 이름이 없으면 이메일 앞부분만 이름으로 쓸 수 있다: %s",
+    async (_label, displayName) => {
+      await assertFails(bookAs(displayName, {}));
+      await assertFails(bookAs(displayName, { name: "", maskedName: "" }));
+      await assertSucceeds(bookAs(displayName, { name: "minsu", maskedName: "m***" }));
+    },
+  );
+
+  test("토큰과 다른 실명으로 예약할 수 없다", async () => {
+    for (const name of ["이지호", "김민수 회장", "김*수", "", schoolName("김민수")]) {
+      await assertFails(bookAs(schoolName("김민수"), { name }));
+    }
+  });
+
+  test.each([
+    ["김민수", ["총학생회장 홍길동", "이지호", "이*호", "김민수", "김*호", "김**수", "김*", ""]],
+    ["김민", ["김민", "이*", "김**"]],
+    ["김", ["이", "김*"]],
+    ["KIM MINSU", ["KIM MINSU", "J*** M***", "K*** H***", "K***", "K*** M*** 회장"]],
+    ["Li", ["Li", "K***", "L*** M***"]],
+    ["김민수😀", ["총학생회장 홍길동", "이*😀", "김*호", "김**회장", "*", "김*민*😀", ""]],
+  ])("실명과 맞지 않는 가린 이름으로 예약할 수 없다: %s", async (name, masks) => {
+    for (const maskedName of masks) {
+      await assertFails(bookAs(schoolName(name), { name, maskedName }));
+    }
+  });
+
+  test("긴 영문 이름으로도 6시간을 꽉 채워 예약된다", async () => {
+    const name = "Mary Jane Watson-Parker";
+    const db = ku("minsu", undefined, schoolName(name));
+    const names = { name, maskedName: maskName(name) };
+    await assertSucceeds(book(db, "minsu", "b1", tomorrow(20, 32), names));
+  });
+
+  test("예약한 뒤 Google 이름이 바뀌면 나눈 예약에는 지금 이름만 쓸 수 있다", async () => {
+    const whole = tomorrow(20, 32);
+    await book(ku("minsu"), "minsu", "b1", whole);
+    const db = ku("minsu", undefined, schoolName("김지호"));
+    const held = [20, -1, ...slotsOf(whole).slice(2)];
+    await assertFails(splitAfterFirst(db, "minsu", "b1", whole, held));
+    await assertSucceeds(
+      splitAfterFirst(db, "minsu", "b1", whole, held, { name: "김지호", maskedName: "김*호" }),
+    );
   });
 });
 
