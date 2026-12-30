@@ -151,6 +151,27 @@ const cancelWhole = (
   return batch.commit();
 };
 
+/** 앱과 같은 모양으로 두 번째 칸만 취소한다. 첫 칸은 원래 예약에, 나머지는 새 예약에 남는다. held가 null이면 하루 한도 자리가 없는 이관 예약이다. */
+const splitAfterFirst = (
+  db: Db,
+  uid: string,
+  id: string,
+  r: Range,
+  held: readonly number[] | null,
+) => {
+  const batch = db.batch();
+  const tail = { ...r, start: r.start + 2 };
+  batch.delete(db.doc(`slots/${slotKey(r.date, r.start + 1)}`));
+  batch.update(db.doc(`bookings/${id}`), { start: r.start, end: r.start + 1 });
+  batch.set(db.doc(`bookings/${id}-tail`), bookingDoc(tail, uid));
+  batch.set(db.doc(`bookingDetails/${id}-tail`), detailsDoc(uid));
+  for (const s of slotsOf(tail)) {
+    batch.update(db.doc(`slots/${slotKey(r.date, s)}`), { bookingId: `${id}-tail` });
+  }
+  if (held !== null) batch.update(db.doc(claimKey(uid, r.date)), { held: heldList(held) });
+  return batch.commit();
+};
+
 /** 예약자 정보가 없는 예약의 취소 기록에 들어가는 이름과 이메일 */
 const NO_DETAILS = { name: "김*수", email: "" };
 
@@ -398,6 +419,72 @@ describe("취소", () => {
       held: heldList([20, 21, -1, -1, 24, 25, 26, 27]),
     });
     await assertSucceeds(batch.commit());
+  });
+
+  test("6시간 예약에서 두 번째 칸만 취소해 뒤 10칸을 새 예약으로 옮길 수 있다", async () => {
+    // 한 칸을 취소할 때 옮길 칸이 가장 많은 경우다. 에뮬레이터는 요청당 문서 접근 20회 한도를 막지 않아 그 한도는 여기서 확인되지 않는다.
+    const whole = { date: kstDate(2), start: 20, end: 32 };
+    await book(ku("minsu"), "minsu", "long", whole);
+    await assertSucceeds(
+      splitAfterFirst(ku("minsu"), "minsu", "long", whole, [20, -1, ...slotsOf(whole).slice(2)]),
+    );
+  });
+
+  test("q가 없는 이관 예약도 가운데를 취소해 나눌 수 있다", async () => {
+    const whole = tomorrow(30, 42);
+    await putLegacy("jiho", whole, {});
+    await assertSucceeds(splitAfterFirst(ku("jiho"), "jiho", "jiho", whole, null));
+  });
+
+  test("이미 가진 칸을 새 예약으로 돌려 같은 시간에 예약을 겹쳐 쌓을 수 없다", async () => {
+    const db = ku("minsu");
+    const r = tomorrow(20, 28);
+    const batch = db.batch();
+    batch.set(db.doc("bookings/b2"), bookingDoc(r, "minsu"));
+    batch.set(db.doc("bookingDetails/b2"), detailsDoc("minsu"));
+    for (const s of slotsOf(r)) {
+      batch.update(db.doc(`slots/${slotKey(TOMORROW, s)}`), { bookingId: "b2" });
+    }
+    await assertFails(batch.commit());
+  });
+
+  test("원래 예약이 아직 덮는 칸은 하나도 내 다른 예약으로 돌릴 수 없다", async () => {
+    const db = ku("minsu");
+    // 원래 예약을 줄이되 21번 칸은 남긴 채, 새 예약이 21번 칸부터 가져가려 한다.
+    const batch = db.batch();
+    batch.update(db.doc("bookings/b1"), { start: 20, end: 22 });
+    batch.set(db.doc("bookings/b2"), bookingDoc(tomorrow(21, 28), "minsu"));
+    batch.set(db.doc("bookingDetails/b2"), detailsDoc("minsu"));
+    for (const s of slotsOf(tomorrow(21, 28))) {
+      batch.update(db.doc(`slots/${slotKey(TOMORROW, s)}`), { bookingId: "b2" });
+    }
+    await assertFails(batch.commit());
+
+    // 원래 예약을 건드리지 않고 한 칸만 가져가는 요청
+    const one = db.batch();
+    one.set(db.doc("bookings/b3"), bookingDoc(tomorrow(27, 28), "minsu"));
+    one.set(db.doc("bookingDetails/b3"), detailsDoc("minsu"));
+    one.update(db.doc(`slots/${slotKey(TOMORROW, 27)}`), { bookingId: "b3" });
+    await assertFails(one.commit());
+  });
+
+  test("칸을 지우고 다시 만드는 요청으로도 예약을 겹쳐 쌓을 수 없다", async () => {
+    const db = ku("minsu");
+    const r = tomorrow(20, 28);
+    const batch = db.batch();
+    for (const s of slotsOf(r)) batch.delete(db.doc(`slots/${slotKey(TOMORROW, s)}`));
+    batch.set(db.doc("bookings/b2"), bookingDoc(r, "minsu"));
+    batch.set(db.doc("bookingDetails/b2"), detailsDoc("minsu"));
+    for (const [q, s] of slotsOf(r).entries()) {
+      batch.set(db.doc(`slots/${slotKey(TOMORROW, s)}`), {
+        bookingId: "b2",
+        uid: "minsu",
+        date: TOMORROW,
+        slot: s,
+        q,
+      });
+    }
+    await assertFails(batch.commit());
   });
 
   test("예약을 줄이면서 빠진 칸을 남겨 두면 거부된다", async () => {
