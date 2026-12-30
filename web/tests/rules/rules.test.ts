@@ -72,6 +72,15 @@ const detailsDoc = (uid: string) => ({
   studentId: "2022130123",
 });
 
+const cancelLogDoc = (r: Range, by = ADMIN) => ({
+  ...r,
+  name: "김민수",
+  email: "minsu@korea.ac.kr",
+  by,
+  reason: "학생회 행사",
+  at: now(),
+});
+
 const claimKey = (uid: string, date: string): string => `dayClaims/${uid}_${date}`;
 const slotsOf = (r: Range): number[] =>
   Array.from({ length: r.end - r.start }, (_, i) => r.start + i);
@@ -108,6 +117,29 @@ const book = (
     held: heldList([...prior, ...slotsOf(r)]),
   });
   batch.set(db.doc(`bookingDetails/${id}`), detailsDoc(uid));
+  return batch.commit();
+};
+
+type CancelWholeOptions = {
+  readonly logId?: string | null;
+  readonly keepDetails?: boolean;
+  readonly by?: string;
+};
+
+/** 앱과 같은 모양으로 예약을 통째로 취소한다. logId가 null이면 본인 취소처럼 기록을 남기지 않는다. claimUid가 null이면 하루 한도 자리가 없는 이관 예약이다. */
+const cancelWhole = (
+  db: Db,
+  id: string,
+  r: Range,
+  claimUid: string | null,
+  { logId = id, keepDetails = false, by = ADMIN }: CancelWholeOptions = {},
+) => {
+  const batch = db.batch();
+  batch.delete(db.doc(`bookings/${id}`));
+  if (!keepDetails) batch.delete(db.doc(`bookingDetails/${id}`));
+  for (const s of slotsOf(r)) batch.delete(db.doc(`slots/${slotKey(r.date, s)}`));
+  if (claimUid !== null) batch.update(db.doc(claimKey(claimUid, r.date)), { held: heldList([]) });
+  if (logId !== null) batch.set(db.doc(`cancelLogs/${logId}`), cancelLogDoc(r, by));
   return batch.commit();
 };
 
@@ -215,22 +247,7 @@ describe("예약 만들기", () => {
 
   test("관리자는 6시간짜리 예약도 통째로 강제 취소할 수 있다", async () => {
     await book(ku("minsu"), "minsu", "b1", tomorrow(20, 32));
-    const db = ku("helper", ADMIN);
-    const batch = db.batch();
-    batch.delete(db.doc("bookings/b1"));
-    batch.delete(db.doc("bookingDetails/b1"));
-    for (const s of slotsOf(tomorrow(20, 32)))
-      batch.delete(db.doc(`slots/${slotKey(TOMORROW, s)}`));
-    batch.update(db.doc(claimKey("minsu", TOMORROW)), { held: heldList([]) });
-    batch.set(db.doc("cancelLogs/l1"), {
-      ...tomorrow(20, 32),
-      name: "김민수",
-      email: "minsu@korea.ac.kr",
-      by: ADMIN,
-      reason: "학생회 행사",
-      at: now(),
-    });
-    await assertSucceeds(batch.commit());
+    await assertSucceeds(cancelWhole(ku("helper", ADMIN), "b1", tomorrow(20, 32), "minsu"));
   });
 
   test("6시간을 넘으면 예약되지 않는다", async () => {
@@ -347,21 +364,103 @@ describe("취소", () => {
   });
 
   test("관리자는 남의 예약을 강제 취소하고 기록을 남길 수 있다", async () => {
+    await assertSucceeds(cancelWhole(ku("helper", ADMIN), "b1", tomorrow(20, 28), "minsu"));
+  });
+
+  test("취소 기록 없이는 강제 취소할 수 없다", async () => {
     const db = ku("helper", ADMIN);
-    const batch = db.batch();
-    batch.delete(db.doc("bookings/b1"));
-    batch.delete(db.doc("bookingDetails/b1"));
-    for (let s = 20; s < 28; s++) batch.delete(db.doc(`slots/${slotKey(TOMORROW, s)}`));
-    batch.update(db.doc(claimKey("minsu", TOMORROW)), { held: heldList([]) });
-    batch.set(db.doc("cancelLogs/l1"), {
-      ...tomorrow(20, 28),
-      name: "김민수",
-      email: "minsu@korea.ac.kr",
-      by: ADMIN,
-      reason: "학생회 행사",
-      at: now(),
+    const r = tomorrow(20, 28);
+    await assertFails(cancelWhole(db, "b1", r, "minsu", { logId: null }));
+    await assertFails(cancelWhole(db, "b1", r, "minsu", { logId: "other" }));
+  });
+
+  test("예약자 정보를 남겨 둔 채 예약을 지울 수 없다", async () => {
+    const r = tomorrow(20, 28);
+    await assertFails(cancelWhole(ku("helper", ADMIN), "b1", r, "minsu", { keepDetails: true }));
+    await assertFails(
+      cancelWhole(ku("minsu"), "b1", r, "minsu", { keepDetails: true, logId: null }),
+    );
+  });
+
+  test("본인은 기록 없이 취소하고, 관리자가 아니면 기록을 남길 수 없다", async () => {
+    const r = tomorrow(20, 28);
+    const mine = ku("minsu");
+    await assertFails(cancelWhole(mine, "b1", r, "minsu", { by: "minsu@korea.ac.kr" }));
+    await assertSucceeds(cancelWhole(mine, "b1", r, "minsu", { logId: null }));
+  });
+
+  test("관리자도 자기 예약은 시작 전이면 기록 없이, 시작한 뒤에는 기록을 남겨야 지울 수 있다", async () => {
+    const db = ku("helper", ADMIN);
+    const upcoming = tomorrow(30, 32);
+    await book(db, "helper", "h1", upcoming);
+    await assertSucceeds(cancelWhole(db, "h1", upcoming, "helper", { logId: null }));
+
+    const past = { date: YESTERDAY, start: 20, end: 22 };
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().doc("bookings/old").set(bookingDoc(past, "helper"));
+      for (const s of slotsOf(past)) {
+        await ctx
+          .firestore()
+          .doc(`slots/${slotKey(past.date, s)}`)
+          .set({ bookingId: "old", uid: "helper", date: past.date, slot: s });
+      }
     });
-    await assertSucceeds(batch.commit());
+    await assertFails(cancelWhole(db, "old", past, null, { logId: null }));
+    await assertSucceeds(cancelWhole(db, "old", past, null));
+  });
+
+  test("예약을 실제로 지우지 않으면 취소 기록을 남길 수 없다", async () => {
+    const db = ku("helper", ADMIN);
+    const log = cancelLogDoc(tomorrow(20, 28));
+    await assertFails(db.doc("cancelLogs/b1").set(log));
+    await assertFails(db.doc("cancelLogs/none").set(log));
+  });
+
+  test("같은 예약의 취소 기록을 두 번 남길 수 없다", async () => {
+    const db = ku("helper", ADMIN);
+    const r = tomorrow(20, 28);
+    await assertSucceeds(cancelWhole(db, "b1", r, "minsu"));
+    await assertFails(db.doc("cancelLogs/b1").set(cancelLogDoc(r)));
+  });
+
+  test("예전 취소 기록이 있어도 새 기록 없이는 강제 취소할 수 없다", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await ctx
+        .firestore()
+        .doc("cancelLogs/b1")
+        .set({ reason: "x", at: new Date(Date.now() - 60_000) });
+    });
+    await assertFails(
+      cancelWhole(ku("helper", ADMIN), "b1", tomorrow(20, 28), "minsu", { logId: null }),
+    );
+  });
+
+  test("강제 취소된 예약의 ID로 다시 예약할 수 없다", async () => {
+    const r = tomorrow(20, 28);
+    await assertSucceeds(cancelWhole(ku("helper", ADMIN), "b1", r, "minsu"));
+    await assertFails(book(ku("minsu"), "minsu", "b1", r));
+    await assertSucceeds(book(ku("minsu"), "minsu", "b2", r));
+  });
+
+  test("예약자 정보가 없는 예약도 본인이 취소할 수 있다", async () => {
+    await env.withSecurityRulesDisabled((ctx) => ctx.firestore().doc("bookingDetails/b1").delete());
+    await assertSucceeds(
+      cancelWhole(ku("minsu"), "b1", tomorrow(20, 28), "minsu", { logId: null }),
+    );
+  });
+
+  test("예약자 정보와 하루 한도 자리가 없는 이관 예약도 강제 취소할 수 있다", async () => {
+    const r = tomorrow(30, 42);
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await db.doc("bookings/legacy-1").set(bookingDoc(r, "legacy-1"));
+      for (const s of slotsOf(r)) {
+        await db
+          .doc(`slots/${slotKey(r.date, s)}`)
+          .set({ bookingId: "legacy-1", uid: "legacy-1", date: r.date, slot: s });
+      }
+    });
+    await assertSucceeds(cancelWhole(ku("helper", ADMIN), "legacy-1", r, null));
   });
 
   test("지난 예약은 본인도 취소할 수 없다", async () => {

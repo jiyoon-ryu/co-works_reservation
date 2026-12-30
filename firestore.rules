@@ -117,9 +117,17 @@ service cloud.firestore {
         && b.createdAt == request.time;
     }
 
+    // 강제 취소는 같은 요청에서 cancelLogs/{예약 ID}에 기록을 남겨야 한다.
+    // 기록은 고칠 수 없고 만들 때 at이 요청 시각이어야 하므로, at만 봐도 이번 요청에서 새로 남긴 기록임을 알 수 있다.
+    function cancelLogged(id) {
+      return getAfter(/databases/$(database)/documents/cancelLogs/$(id)).data.at == request.time;
+    }
+
     match /bookings/{id} {
       allow read: if kuUser();
+      // 강제 취소된 ID를 다시 쓰면 기록을 새로 남길 수 없어 아무도 강제 취소하지 못하는 예약이 되므로 막는다.
       allow create: if kuUser() && validBooking(request.resource.data)
+        && !exists(/databases/$(database)/documents/cancelLogs/$(id))
         && slotTime(request.resource.data.date, request.resource.data.start) > request.time
         && allCovered(id, request.resource.data)
         && existsAfter(/databases/$(database)/documents/bookingDetails/$(id));
@@ -134,9 +142,12 @@ service cloud.firestore {
         && (request.resource.data.end == resource.data.end
           || slotTime(resource.data.date, request.resource.data.end) > request.time)
         && slotsMatch(id, resource.data, request.resource.data);
+      // 본인은 시작 전 예약을 기록 없이 취소한다. 그 밖의 삭제는 관리자의 강제 취소다.
+      // 어느 쪽이든 실명·학번이 담긴 bookingDetails를 남겨 둘 수 없다.
       allow delete: if kuUser()
         && ((resource.data.uid == request.auth.uid && slotTime(resource.data.date, resource.data.start) > request.time)
-          || isStaff())
+          || (isStaff() && cancelLogged(id)))
+        && !existsAfter(/databases/$(database)/documents/bookingDetails/$(id))
         && allFreed(id, resource.data);
     }
 
@@ -195,7 +206,8 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['studentId'])
         && request.resource.data.studentId is string && request.resource.data.studentId.matches('^[0-9]{10}$')
         && (isStaff() || (resource.data.uid == request.auth.uid && ownBookingNotOver(id)));
-      allow delete: if kuUser() && (resource.data.uid == request.auth.uid || isStaff())
+      // 예약자 정보가 없는 예약도 취소 요청은 똑같이 이 문서를 지우므로, 없는 문서를 지우는 것도 허용한다.
+      allow delete: if kuUser() && (resource == null || resource.data.uid == request.auth.uid || isStaff())
         && !existsAfter(/databases/$(database)/documents/bookings/$(id));
     }
 
@@ -273,9 +285,12 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time;
     }
 
+    // 문서 ID는 취소한 예약의 ID다. 그 예약이 이번 요청에서 실제로 지워질 때만 기록을 남길 수 있다.
     match /cancelLogs/{id} {
       allow read: if isStaff();
       allow create: if isStaff()
+        && exists(/databases/$(database)/documents/bookings/$(id))
+        && !existsAfter(/databases/$(database)/documents/bookings/$(id))
         && request.resource.data.keys().hasOnly(['date', 'start', 'end', 'name', 'email', 'by', 'reason', 'at'])
         && request.resource.data.by == myEmail()
         && request.resource.data.reason is string
