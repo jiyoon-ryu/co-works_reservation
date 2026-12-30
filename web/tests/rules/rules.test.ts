@@ -4,7 +4,7 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from "@firebase/rules-unit-testing";
-import { afterAll, beforeAll, beforeEach, describe, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import firebase from "firebase/compat/app";
 // oxlint-disable-next-line import/no-unassigned-import -- compat Firestore를 firebase 앱에 등록하는 부수 효과 import이다
 import "firebase/compat/firestore";
@@ -47,15 +47,29 @@ beforeEach(async () => {
 /** 학교 Google 계정의 이름 모양. 맨 앞에 보이지 않는 문자가, 뒤에 소속이 붙는다. */
 const schoolName = (name: string): string => `\u200D${name}[ 학부재학 / 컴퓨터학과 ]`;
 
-/** 기본 이름은 bookingDoc·detailsDoc의 김민수와 같다. name이 null이면 토큰에 이름이 없다. */
+type SignIn = { readonly sign_in_provider: "google.com" | "password" };
+const GOOGLE: SignIn = { sign_in_provider: "google.com" };
+const PASSWORD: SignIn = { sign_in_provider: "password" };
+
+/**
+ * 이메일이 확인된 계정. 기본 이름은 bookingDoc·detailsDoc의 김민수와 같다.
+ * name이 null이면 토큰에 이름이 없고, signIn이 null이면 firebase 클레임이 없다.
+ */
 const ku = (
   uid: string,
   email = `${uid}@korea.ac.kr`,
   name: string | null = schoolName("김민수"),
-): Db =>
-  env
-    .authenticatedContext(uid, { email, email_verified: true, ...(name === null ? {} : { name }) })
-    .firestore();
+  signIn: SignIn | null = GOOGLE,
+): Db => {
+  // 라이브러리는 firebase 클레임을 통째로 바꾸고, undefined면 토큰에서 뺀다. 키를 아예 안 주면 "custom"을 채운다.
+  const token: Record<string, unknown> = {
+    email,
+    email_verified: true,
+    firebase: signIn ?? undefined,
+    ...(name === null ? {} : { name }),
+  };
+  return env.authenticatedContext(uid, token).firestore();
+};
 
 const kstDate = (offsetDays: number): string =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(
@@ -224,10 +238,54 @@ describe("기존 사이트 컨렉션", () => {
   });
 });
 
+describe("로그인 방식", () => {
+  const others = [
+    ["이메일/비밀번호", PASSWORD],
+    ["로그인 방식을 알 수 없는", null],
+  ] as const;
+
+  test("Google로 로그인한 학교 계정은 읽고 예약할 수 있다", async () => {
+    const db = ku("minsu");
+    await assertSucceeds(book(db, "minsu", "b1", tomorrow(20, 24)));
+    await assertSucceeds(db.doc("bookings/b1").get());
+    await assertSucceeds(db.doc("bookingDetails/b1").get());
+  });
+
+  for (const [label, signIn] of others) {
+    test(`${label} 토큰은 학교 이메일이 확인돼 있어도 읽거나 쓸 수 없다`, async () => {
+      await book(ku("minsu"), "minsu", "b1", tomorrow(20, 24));
+      const db = ku("minsu", undefined, undefined, signIn);
+      await assertFails(db.doc("bookings/b1").get());
+      await assertFails(db.doc("bookingDetails/b1").get());
+      await assertFails(db.doc(`slots/${slotKey(TOMORROW, 20)}`).get());
+      await assertFails(db.doc("users/minsu").set({ studentId: "2022130123" }));
+      await assertFails(cancelWhole(db, "b1", tomorrow(20, 24), "minsu", { logId: null }));
+      const jiho = ku("jiho", undefined, undefined, signIn);
+      await assertFails(book(jiho, "jiho", "b2", tomorrow(30, 32)));
+    });
+
+    test(`${label} 토큰은 관리자 이메일이어도 관리자 권한을 얻지 못한다`, async () => {
+      await book(ku("minsu"), "minsu", "b1", tomorrow(20, 24));
+      const admin = ku("helper", ADMIN, undefined, signIn);
+      await assertFails(admin.doc("bookingDetails/b1").get());
+      await assertFails(admin.doc(`admins/${ADMIN}`).get());
+      await assertFails(cancelWhole(admin, "b1", tomorrow(20, 24), "minsu"));
+      await assertFails(ku("boss", SUPER, undefined, signIn).doc("meta/roles").get());
+    });
+
+    test(`${label} 토큰도 로그인하지 않은 사람만큼은 찬 칸을 볼 수 있다`, async () => {
+      const slots = ku("minsu", undefined, undefined, signIn)
+        .collection("slots")
+        .where("date", ">=", TOMORROW);
+      await assertSucceeds(slots.limit(336).get());
+      await assertFails(slots.get());
+    });
+  }
+});
+
 describe("예약 만들기", () => {
   test("학교 계정이 아니면 예약 목록을 읽을 수 없다", async () => {
-    const outsider = env.authenticatedContext("x", { email: "x@gmail.com", email_verified: true });
-    await assertFails(outsider.firestore().doc("bookings/any").get());
+    await assertFails(ku("x", "x@gmail.com").doc("bookings/any").get());
   });
 
   test("로그인하지 않으면 오늘부터 찬 칸만 일주일치까지 볼 수 있다", async () => {
@@ -496,6 +554,118 @@ describe("하루 6시간 합산", () => {
         .doc(claimKey("minsu", TOMORROW))
         .update({ held: heldList([]) }),
     );
+  });
+});
+
+describe("하루 한도 자리 문서", () => {
+  const putClaim = (date: unknown, held: readonly unknown[] = heldList([20])) =>
+    ku("minsu")
+      .doc(claimKey("minsu", String(date)))
+      .set({ uid: "minsu", date, held });
+
+  test("오늘부터 90일 뒤까지의 날짜에는 만들 수 있다", async () => {
+    await assertSucceeds(putClaim(kstDate(0)));
+    await assertSucceeds(putClaim(TOMORROW));
+    await assertSucceeds(putClaim(kstDate(90)));
+  });
+
+  test("내일과 90일 뒤 예약은 자리 문서를 함께 만든다", async () => {
+    const db = ku("minsu");
+    for (const [id, date] of [
+      ["b1", TOMORROW],
+      ["b2", kstDate(90)],
+    ] as const) {
+      await assertSucceeds(book(db, "minsu", id, { date, start: 20, end: 22 }));
+      const claim = await db.doc(claimKey("minsu", date)).get();
+      expect(claim.data()).toEqual({ uid: "minsu", date, held: heldList([20, 21]) });
+    }
+  });
+
+  test.each([
+    ["긴 문자열", "x".repeat(1000)],
+    ["날짜 뒤에 붙은 글자", `${TOMORROW}-junk`],
+    ["자릿수가 다른 날짜", TOMORROW.replace(/^(\d+)-/, "$1-0")],
+    ["숫자", 20270101],
+  ])("날짜 형식이 아니면 만들 수 없다: %s", async (_label, date) => {
+    await assertFails(putClaim(date));
+  });
+
+  test("달력에 없는 날짜로는 만들 수 없다", async () => {
+    // 2월 30일이나 32일처럼 예약할 수 있는 기간의 달에 없는 날을 넣어 본다.
+    const real = new Set(Array.from({ length: 91 }, (_, i) => kstDate(i)));
+    const months = new Set([...real].map((d) => d.slice(0, 7)));
+    for (const month of months) {
+      for (const day of ["00", "30", "31", "32", "45", "99"]) {
+        const date = `${month}-${day}`;
+        if (!real.has(date)) await assertFails(putClaim(date));
+      }
+    }
+  });
+
+  test("지난 날짜로는 만들 수 없다", async () => {
+    await assertFails(putClaim(YESTERDAY));
+  });
+
+  test("90일 뒤를 넘는 날짜로는 만들 수 없다", async () => {
+    await assertFails(putClaim(kstDate(91)));
+    await assertFails(putClaim("9999-12-31"));
+  });
+
+  test.each([
+    ["-2", -2],
+    ["48", 48],
+    ["큰 수", 1_000_000],
+    ["소수", 20.5],
+    // SDK는 -0을 정수가 아니라 실수로 보낸다.
+    ["실수 0", -0],
+    ["문자열", "20"],
+  ])("자리에 칸 번호가 아닌 값을 넣어 만들거나 고칠 수 없다: %s", async (_label, value) => {
+    const last = [...heldList([]).slice(1), value];
+    await assertFails(putClaim(TOMORROW, last));
+    await assertSucceeds(putClaim(TOMORROW));
+    const claim = ku("minsu").doc(claimKey("minsu", TOMORROW));
+    await assertFails(claim.update({ held: last }));
+  });
+
+  test("자리에는 첫 칸과 마지막 칸 번호도 넣을 수 있다", async () => {
+    await assertSucceeds(putClaim(TOMORROW, heldList([0, 47])));
+  });
+
+  test("관리자가 지난 예약을 강제 취소하면 지난 날짜의 자리도 비워진다", async () => {
+    const r = { date: YESTERDAY, start: 20, end: 32 };
+    await env.withSecurityRulesDisabled((ctx) => book(ctx.firestore(), "minsu", "old", r));
+    const db = ku("helper", ADMIN);
+    await assertSucceeds(cancelWhole(db, "old", r, "minsu"));
+    const claim = await db.doc(claimKey("minsu", YESTERDAY)).get();
+    expect(claim.data()?.["held"]).toEqual(heldList([]));
+  });
+});
+
+describe("저장된 학번", () => {
+  const mine = () => ku("minsu").doc("users/minsu");
+
+  test("본인은 학번을 저장하고 바꿀 수 있다", async () => {
+    await assertSucceeds(mine().set({ studentId: "2022130123" }));
+    await assertSucceeds(mine().set({ studentId: "2022130999" }));
+  });
+
+  test("다른 학생은 남의 학번을 저장할 수 없다", async () => {
+    await assertFails(ku("jiho").doc("users/minsu").set({ studentId: "2022130123" }));
+  });
+
+  test.each([
+    ["짧은 문자열", { studentId: "2022" }],
+    ["숫자", { studentId: 2022130123 }],
+    ["목록", { studentId: ["2022130123"] }],
+    ["빈 문서", {}],
+    ["다른 필드", { studentId: "2022130123", memo: "x" }],
+  ])("10자리 숫자 문자열이 아니면 저장할 수 없다: %s", async (_label, data) => {
+    await assertFails(mine().set(data));
+  });
+
+  test("본인도 저장된 학번 문서를 지울 수 없다", async () => {
+    await assertSucceeds(mine().set({ studentId: "2022130123" }));
+    await assertFails(mine().delete());
   });
 });
 

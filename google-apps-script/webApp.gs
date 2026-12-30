@@ -89,11 +89,27 @@ function verifyUser(idToken) {
   if (res.getResponseCode() !== 200) return null;
   const u = (JSON.parse(res.getContentText()).users || [])[0];
   if (!u || u.emailVerified !== true) return null;
+  // firestore.rules의 kuUser와 같이 Google로 로그인한 토큰만 받습니다.
+  if (signInProvider(idToken) !== "google.com") return null;
   const email = String(u.email || "").toLowerCase();
   if (!KU_EMAIL.test(email)) return null;
   // 학교 계정의 이름은 "김민수[ 학부재학 / 컴퓨터학과 ]" 꼴이고 맨 앞에 보이지 않는 문자가 붙어 옵니다. 이름만 씁니다.
   const name = String(u.displayName || "").split("[")[0].replace(/\p{Cf}/gu, "").trim().slice(0, 40);
   return { uid: u.localId, email: email, name: name };
+}
+
+// 이 토큰을 받을 때 쓴 로그인 방식. accounts:lookup의 providerUserInfo는 계정에 연결된 방식 전부라 쓸 수 없습니다.
+// 서명은 확인하지 않으므로 accounts:lookup을 통과한 토큰에만 씁니다. 읽을 수 없는 토큰이면 null입니다.
+function signInProvider(idToken) {
+  try {
+    const part = idToken.split(".")[1];
+    // JWT에는 base64 끝의 "="가 빠져 있어 채워서 풉니다.
+    const padded = part + "=".repeat((4 - (part.length % 4)) % 4);
+    const json = Utilities.newBlob(Utilities.base64DecodeWebSafe(padded)).getDataAsString("UTF-8");
+    return JSON.parse(json).firebase.sign_in_provider || null;
+  } catch (error) {
+    return null;
+  }
 }
 
 function withinRateLimit(uid) {
