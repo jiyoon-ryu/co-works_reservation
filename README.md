@@ -262,7 +262,7 @@ bun run deploy:test
 
 **미리 해 둘 것** (기존 사이트에 영향 없음)
 
-1. 테스트 사이트에서 로그인·예약·취소·관리자 화면·메일·캘린더를 확인합니다. 브라우저 개발자 도구 콘솔에 `Content-Security-Policy` 위반 경고가 있는지도 봅니다(아래 "보안 설정").
+1. 다음 테스트 배포(`bun run deploy:test`) 뒤 전환 전에, 테스트 사이트에서 브라우저 개발자 도구 콘솔을 열어 둔 채 로그인·예약·취소·관리자 화면·CSV 내보내기·메일·캘린더를 확인합니다. 콘솔에 `Content-Security-Policy` 오류가 나오면 그 기능이 실제로 막힌 것이니 전환 전에 고칩니다(아래 "보안 설정").
 2. 운영 Firebase 콘솔 → Authentication에서 **Google** 로그인을 켜고, 승인된 도메인에 배포 주소가 있는지 확인합니다. 새 보안 규칙과 `webApp.gs`는 Google로 로그인한 학교 계정만 받습니다.
 3. 아래 "Apps Script 설정"대로 운영용 `webApp.gs`를 배포하고 GitHub 변수 `VITE_APPS_SCRIPT_URL`을 넣습니다. 캘린더도 쓸 거라면 `VITE_CALENDAR_SYNC=true`로 켭니다.
 4. 아래 "보안 설정"대로 Firebase 브라우저 API 키에 API 제한을 겁니다.
@@ -297,7 +297,7 @@ bun run deploy:test
 ### 보안 설정
 
 - **보안 헤더**는 `firebase.json`에 있습니다. 다른 사이트가 이 사이트를 프레임에 넣는 것(클릭재킹)과 MIME 추측을 막고, 다른 사이트로 주소 전체가 넘어가지 않게 하며, 카메라·위치 같은 기능을 끕니다.
-- **CSP(콘텐츠 보안 정책)**는 지금 `Content-Security-Policy-Report-Only`라서 막지 않고 콘솔에 경고만 남깁니다. 실제 Google 로그인은 로컬에서 확인할 수 없어서입니다. 테스트 사이트와 운영에서 로그인·예약·메일을 써 보고 경고가 없으면, 키 이름을 `Content-Security-Policy`로 바꿔 실제로 적용하세요. 경고가 나오면 그 주소를 해당 항목(`connect-src` 등)에 더합니다.
+- **CSP(콘텐츠 보안 정책)**는 `Content-Security-Policy`로 실제 적용됩니다. 허용하지 않은 주소의 스크립트·연결·이미지와 인라인 스크립트·스타일은 브라우저가 막습니다. 로컬에서는 빌드한 화면과 Google 계정 선택 창이 열리는 것까지만 확인했고, 로그인 완료와 메일·캘린더 응답은 테스트 사이트에서 확인해야 합니다. 콘솔에 오류가 나오면 막힌 주소를 `firebase.json`의 해당 항목(`connect-src` 등)에 더합니다. `img-src`의 `cleardot.gif`는 Firestore SDK가 연결이 끊겼을 때 인터넷 상태를 확인하는 이미지입니다. 개발자 도구 Issues 탭에 `eval` 차단이 한 건 보일 수 있는데, zod가 `eval`을 쓸 수 있는지 시험하는 것이라 기능에는 영향이 없습니다. `unsafe-eval`은 넣지 마세요.
 - **Firebase API 키**는 브라우저에 공개되는 값입니다. Google Cloud 콘솔 → API 및 서비스 → 사용자 인증 정보에서 이 키를 열고 **API 제한사항**을 Identity Toolkit API, Token Service API, Cloud Firestore API로만 좁힙니다. **웹사이트(HTTP 리퍼러) 제한은 걸지 마세요.** Apps Script가 같은 키로 Google 서버에서 로그인 토큰을 확인하는데, 이 요청에는 리퍼러가 없어 막힙니다.
 - **App Check**는 넣지 않았습니다. Firestore에 App Check를 시행하면 Apps Script의 Firestore 읽기가 막혀 메일과 캘린더가 멈춥니다. 남용은 규칙(학교 계정, 하루 6시간)과 Apps Script 요청 한도로 막습니다.
 - **의존성 감사**: Dependabot은 GitHub Actions 버전만 올립니다(`.github/dependabot.yml`). `web/` 패키지는 Dependabot이 아직 Bun 1.4 lockfile을 읽지 못해, `Dependency audit` 워크플로가 매주와 의존성을 바꾸는 PR에서 `bun audit`으로 배포 패키지의 high 이상 취약점을 검사합니다. 개발 도구(firebase-tools)의 취약점은 배포되지 않아 검사에서 뺍니다.
