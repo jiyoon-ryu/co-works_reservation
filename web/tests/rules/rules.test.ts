@@ -124,6 +124,7 @@ type CancelWholeOptions = {
   readonly logId?: string | null;
   readonly keepDetails?: boolean;
   readonly by?: string;
+  readonly log?: Readonly<Record<string, unknown>>;
 };
 
 /** 앱과 같은 모양으로 예약을 통째로 취소한다. logId가 null이면 본인 취소처럼 기록을 남기지 않는다. claimUid가 null이면 하루 한도 자리가 없는 이관 예약이다. */
@@ -132,16 +133,44 @@ const cancelWhole = (
   id: string,
   r: Range,
   claimUid: string | null,
-  { logId = id, keepDetails = false, by = ADMIN }: CancelWholeOptions = {},
+  { logId = id, keepDetails = false, by = ADMIN, log = {} }: CancelWholeOptions = {},
 ) => {
   const batch = db.batch();
   batch.delete(db.doc(`bookings/${id}`));
   if (!keepDetails) batch.delete(db.doc(`bookingDetails/${id}`));
   for (const s of slotsOf(r)) batch.delete(db.doc(`slots/${slotKey(r.date, s)}`));
   if (claimUid !== null) batch.update(db.doc(claimKey(claimUid, r.date)), { held: heldList([]) });
-  if (logId !== null) batch.set(db.doc(`cancelLogs/${logId}`), cancelLogDoc(r, by));
+  if (logId !== null) {
+    // 값이 undefined인 필드는 기록에서 뺀다.
+    const fields = Object.entries({ ...cancelLogDoc(r, by), ...log });
+    batch.set(
+      db.doc(`cancelLogs/${logId}`),
+      Object.fromEntries(fields.filter(([, v]) => v !== undefined)),
+    );
+  }
   return batch.commit();
 };
+
+/** 예약자 정보가 없는 예약의 취소 기록에 들어가는 이름과 이메일 */
+const NO_DETAILS = { name: "김*수", email: "" };
+
+/** 이관 스크립트가 만든 모양의 예약. 칸에 q가 없고 하루 한도 자리도 없다. */
+const putLegacy = (id: string, r: Range, details: Readonly<Record<string, string>> | null) =>
+  env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    const batch = db.batch();
+    batch.set(db.doc(`bookings/${id}`), bookingDoc(r, id));
+    if (details) batch.set(db.doc(`bookingDetails/${id}`), { ...detailsDoc(id), ...details });
+    for (const s of slotsOf(r)) {
+      batch.set(db.doc(`slots/${slotKey(r.date, s)}`), {
+        bookingId: id,
+        uid: id,
+        date: r.date,
+        slot: s,
+      });
+    }
+    await batch.commit();
+  });
 
 describe("기존 사이트 컨렉션", () => {
   test("로그인하지 않은 사람도 학교 계정도 읽거나 쓸 수 없다", async () => {
@@ -406,7 +435,7 @@ describe("취소", () => {
       }
     });
     await assertFails(cancelWhole(db, "old", past, null, { logId: null }));
-    await assertSucceeds(cancelWhole(db, "old", past, null));
+    await assertSucceeds(cancelWhole(db, "old", past, null, { log: NO_DETAILS }));
   });
 
   test("예약을 실제로 지우지 않으면 취소 기록을 남길 수 없다", async () => {
@@ -451,16 +480,73 @@ describe("취소", () => {
 
   test("예약자 정보와 하루 한도 자리가 없는 이관 예약도 강제 취소할 수 있다", async () => {
     const r = tomorrow(30, 42);
-    await env.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore();
-      await db.doc("bookings/legacy-1").set(bookingDoc(r, "legacy-1"));
-      for (const s of slotsOf(r)) {
-        await db
-          .doc(`slots/${slotKey(r.date, s)}`)
-          .set({ bookingId: "legacy-1", uid: "legacy-1", date: r.date, slot: s });
-      }
+    await putLegacy("legacy-1", r, null);
+    await assertSucceeds(
+      cancelWhole(ku("helper", ADMIN), "legacy-1", r, null, { log: NO_DETAILS }),
+    );
+  });
+
+  describe("취소 기록의 내용", () => {
+    const r = tomorrow(20, 28);
+    const cancelWith = (log: Readonly<Record<string, unknown>>) =>
+      cancelWhole(ku("helper", ADMIN), "b1", r, "minsu", { log });
+
+    test.each([
+      ["날짜", { date: YESTERDAY }],
+      ["시작", { start: 21 }],
+      ["끝", { end: 27 }],
+      ["이름", { name: "이지호" }],
+      ["가린 이름", { name: "김*수" }],
+      ["이메일", { email: "victim@example.com" }],
+      ["빈 이메일", { email: "" }],
+    ])("지우는 예약과 다르면 남길 수 없다: %s", async (_label, log) => {
+      await assertFails(cancelWith(log));
     });
-    await assertSucceeds(cancelWhole(ku("helper", ADMIN), "legacy-1", r, null));
+
+    test.each(["date", "start", "end", "name", "email", "by", "reason", "at"])(
+      "빠진 값이 있으면 남길 수 없다: %s",
+      async (field) => {
+        await assertFails(cancelWith({ [field]: undefined }));
+      },
+    );
+
+    test.each([
+      ["date", { date: 20270101 }],
+      ["start", { start: "20" }],
+      ["end", { end: "28" }],
+      ["name", { name: ["김민수"] }],
+      ["email", { email: ["minsu@korea.ac.kr"] }],
+    ])("값의 종류가 다르면 남길 수 없다: %s", async (_label, log) => {
+      await assertFails(cancelWith(log));
+    });
+
+    test("시작 칸은 값이 같아도 정수가 아니면 남길 수 없다", async () => {
+      const midnight = tomorrow(0, 2);
+      await putLegacy("legacy-0", midnight, null);
+      const db = ku("helper", ADMIN);
+      // SDK는 -0을 정수가 아니라 실수로 보낸다.
+      const log = { ...NO_DETAILS, start: -0 };
+      await assertFails(cancelWhole(db, "legacy-0", midnight, null, { log }));
+      await assertSucceeds(cancelWhole(db, "legacy-0", midnight, null, { log: NO_DETAILS }));
+    });
+
+    test("옮긴 예약은 예약자 정보에 있는 Gmail 주소로만 남길 수 있다", async () => {
+      const legacy = tomorrow(30, 42);
+      const email = "Minsu.Kim@gmail.com";
+      await putLegacy("legacy-1", legacy, { email });
+      const db = ku("helper", ADMIN);
+      await assertFails(cancelWhole(db, "legacy-1", legacy, null));
+      await assertSucceeds(cancelWhole(db, "legacy-1", legacy, null, { log: { email } }));
+    });
+
+    test("예약자 정보가 없으면 이메일은 비우고 가린 이름만 남길 수 있다", async () => {
+      await env.withSecurityRulesDisabled((ctx) =>
+        ctx.firestore().doc("bookingDetails/b1").delete(),
+      );
+      await assertFails(cancelWith({ ...NO_DETAILS, email: "minsu@korea.ac.kr" }));
+      await assertFails(cancelWith({ ...NO_DETAILS, name: "김민수" }));
+      await assertSucceeds(cancelWith(NO_DETAILS));
+    });
   });
 
   test("지난 예약은 본인도 취소할 수 없다", async () => {

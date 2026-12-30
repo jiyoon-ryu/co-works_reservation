@@ -24,6 +24,7 @@ import {
   type BookingDetails,
   bookingSchema,
   claimSchema,
+  contactSchema,
   detailsSchema,
   parseDoc,
   parseDocs,
@@ -270,35 +271,38 @@ export const cancelSlots = async (booking: Booking, picked: ReadonlySet<number>)
 
 export type ForceCancel = {
   readonly booking: Booking;
-  readonly details: BookingDetails | null;
   readonly reason: string;
   readonly by: string;
 };
 
-/** 강제 취소하고 취소 기록 ID(예약 ID와 같다)를 돌려준다. 메일은 이 기록을 보고 Apps Script가 보낸다. */
+export type ForceCancelled = { readonly logId: string; readonly hasEmail: boolean };
+
+/** 강제 취소하고 취소 기록 ID(예약 ID와 같다)와 예약자 이메일이 있는지를 돌려준다. 메일은 이 기록을 보고 Apps Script가 보낸다. */
 export const forceCancel = async ({
   booking,
-  details,
   reason,
   by,
-}: ForceCancel): Promise<string> => {
+}: ForceCancel): Promise<ForceCancelled> => {
+  // 규칙이 기록의 이름·이메일을 예약자 정보와 비교하므로, 화면이 가진 값 대신 지금 값을 읽어 쓴다.
+  const contact = parseDoc(contactSchema, await getDoc(detailsRef(booking.id)));
+  const email = contact?.email ?? "";
   const batch = writeBatch(db);
   const log = doc(db, "cancelLogs", booking.id);
   batch.delete(bookingRef(booking.id));
-  // details를 못 불러왔어도 문서는 남아 있을 수 있고, 남기면 규칙이 거절하므로 항상 지운다.
+  // 형식이 어긋나 못 읽은 문서도 남아 있을 수 있고, 남기면 규칙이 거절하므로 항상 지운다.
   batch.delete(detailsRef(booking.id));
   for (const s of range(booking.start, booking.end)) batch.delete(slotRef(booking.date, s));
   batch.set(log, {
     date: booking.date,
     start: booking.start,
     end: booking.end,
-    name: details?.name ?? booking.maskedName,
-    email: details?.email ?? "",
+    name: contact?.name ?? booking.maskedName,
+    email,
     by,
     reason,
     at: serverTimestamp(),
   });
   await releaseClaims(batch, booking.uid, booking.date, range(booking.start, booking.end));
   await batch.commit();
-  return log.id;
+  return { logId: log.id, hasEmail: email !== "" };
 };

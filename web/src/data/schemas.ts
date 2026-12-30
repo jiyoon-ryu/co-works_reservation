@@ -25,6 +25,8 @@ export const detailsSchema = z.object({
   email: z.string(),
   studentId: z.string(),
 });
+/** 강제 취소 기록에 옮겨 적는 값. 학번 형식이 어긋난 예약도 취소할 수 있게 이 둘만 본다. */
+export const contactSchema = detailsSchema.pick({ name: true, email: true });
 export const adminSchema = z.object({
   name: z.string(),
   grantedBy: z.string(),
