@@ -15,6 +15,8 @@ type Db = firebase.firestore.Firestore;
 
 const SUPER = "boss@korea.ac.kr";
 const ADMIN = "helper@korea.ac.kr";
+const arrayUnion = (...v: readonly number[]) => firebase.firestore.FieldValue.arrayUnion(...v);
+const arrayRemove = (...v: readonly number[]) => firebase.firestore.FieldValue.arrayRemove(...v);
 const now = () => firebase.firestore.FieldValue.serverTimestamp();
 
 let env: RulesTestEnvironment;
@@ -100,6 +102,27 @@ const slotsOf = (r: Range): number[] =>
 const heldList = (slots: readonly number[]): number[] =>
   Array.from({ length: Math.max(12, slots.length) }, (_, i) => slots[i] ?? -1);
 
+/** 앱처럼 공개 요약에서 칸을 뺀다. 요약이 생기기 전의 예약이라 문서가 없으면 건너뛴다. */
+const releasePublic = async (
+  batch: firebase.firestore.WriteBatch,
+  db: Db,
+  date: string,
+  freed: readonly number[],
+) => {
+  if ((await publicTaken(date)) !== null)
+    batch.update(db.doc(`publicDays/${date}`), { taken: arrayRemove(...freed) });
+};
+/** 규칙을 거치지 않고 읽은 공개 요약의 찬 칸. 문서가 없으면 null이다. */
+const publicTaken = async (date: string): Promise<number[] | null> => {
+  const found: { taken: number[] | null } = { taken: null };
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const snap = await ctx.firestore().doc(`publicDays/${date}`).get();
+    const taken: unknown = snap.get("taken");
+    if (Array.isArray(taken)) found.taken = taken.map(Number).toSorted((a, b) => a - b);
+  });
+  return found.taken;
+};
+
 type BookOptions = { readonly skip?: readonly number[]; readonly prior?: readonly number[] };
 
 /** 앱과 같은 모양으로 예약한다. prior는 그날 이미 자리를 차지한 칸들이다. */
@@ -128,6 +151,11 @@ const book = (
     date: r.date,
     held: heldList([...prior, ...slotsOf(r)]),
   });
+  batch.set(
+    db.doc(`publicDays/${r.date}`),
+    { date: r.date, taken: arrayUnion(...slotsOf(r).filter((s) => !skip.includes(s))) },
+    { merge: true },
+  );
   batch.set(db.doc(`bookingDetails/${id}`), detailsDoc(uid));
   return batch.commit();
 };
@@ -140,7 +168,7 @@ type CancelWholeOptions = {
 };
 
 /** 앱과 같은 모양으로 예약을 통째로 취소한다. logId가 null이면 본인 취소처럼 기록을 남기지 않는다. claimUid가 null이면 하루 한도 자리가 없는 이관 예약이다. */
-const cancelWhole = (
+const cancelWhole = async (
   db: Db,
   id: string,
   r: Range,
@@ -152,6 +180,7 @@ const cancelWhole = (
   if (!keepDetails) batch.delete(db.doc(`bookingDetails/${id}`));
   for (const s of slotsOf(r)) batch.delete(db.doc(`slots/${slotKey(r.date, s)}`));
   if (claimUid !== null) batch.update(db.doc(claimKey(claimUid, r.date)), { held: heldList([]) });
+  await releasePublic(batch, db, r.date, slotsOf(r));
   if (logId !== null) {
     // 값이 undefined인 필드는 기록에서 뺀다.
     const fields = Object.entries({ ...cancelLogDoc(r, by), ...log });
@@ -164,7 +193,7 @@ const cancelWhole = (
 };
 
 /** 앱과 같은 모양으로 두 번째 칸만 취소한다. 첫 칸은 원래 예약에, 나머지는 새 예약에 남는다. held가 null이면 하루 한도 자리가 없는 이관 예약이다. */
-const splitAfterFirst = (
+const splitAfterFirst = async (
   db: Db,
   uid: string,
   id: string,
@@ -181,6 +210,7 @@ const splitAfterFirst = (
     batch.update(db.doc(`slots/${slotKey(r.date, s)}`), { bookingId: `${id}-tail` });
   }
   if (held !== null) batch.update(db.doc(claimKey(uid, r.date)), { held: heldList(held) });
+  await releasePublic(batch, db, r.date, [r.start + 1]);
   return batch.commit();
 };
 
@@ -202,6 +232,11 @@ const putLegacy = (id: string, r: Range, details: Readonly<Record<string, string
         slot: s,
       });
     }
+    batch.set(
+      db.doc(`publicDays/${r.date}`),
+      { date: r.date, taken: arrayUnion(...slotsOf(r)) },
+      { merge: true },
+    );
     await batch.commit();
   });
 
@@ -256,11 +291,11 @@ describe("로그인 방식", () => {
     });
 
     test(`${label} 토큰도 로그인하지 않은 사람만큼은 찬 칸을 볼 수 있다`, async () => {
-      const slots = ku("minsu", undefined, signIn)
-        .collection("slots")
-        .where("date", ">=", TOMORROW);
-      await assertSucceeds(slots.limit(336).get());
-      await assertFails(slots.get());
+      const db = ku("minsu", undefined, signIn);
+      const days = db.collection("publicDays").where("date", ">=", TOMORROW);
+      await assertSucceeds(days.limit(7).get());
+      await assertFails(days.get());
+      await assertFails(db.collection("slots").where("date", ">=", TOMORROW).limit(1).get());
     });
   }
 });
@@ -273,14 +308,23 @@ describe("예약 만들기", () => {
   test("로그인하지 않으면 오늘부터 찬 칸만 일주일치까지 볼 수 있다", async () => {
     await book(ku("minsu"), "minsu", "b1", tomorrow(20, 24));
     const anon = env.unauthenticatedContext().firestore();
-    const slots = anon.collection("slots").where("date", ">=", TOMORROW);
-    await assertSucceeds(slots.limit(336).get());
-    await assertFails(slots.limit(337).get());
-    await assertFails(slots.get());
-    const from = (date: string) => anon.collection("slots").where("date", ">=", date).limit(336);
-    await assertSucceeds(from(kstDate(0)).get());
-    await assertFails(from(YESTERDAY).get());
-    await assertFails(anon.collection("slots").limit(336).get());
+    const from = (date: string) => anon.collection("publicDays").where("date", ">=", date);
+    const seen = await assertSucceeds(from(TOMORROW).limit(7).get());
+    expect(seen.docs.map((d) => d.data())).toEqual([{ date: TOMORROW, taken: [20, 21, 22, 23] }]);
+    await assertFails(from(TOMORROW).limit(8).get());
+    await assertFails(from(TOMORROW).get());
+    await assertSucceeds(from(kstDate(0)).limit(7).get());
+    await assertFails(from(YESTERDAY).limit(7).get());
+    await assertFails(anon.collection("publicDays").limit(7).get());
+    await assertFails(anon.doc(`publicDays/${TOMORROW}`).set({ date: TOMORROW, taken: [] }));
+    await assertFails(anon.doc(`publicDays/${TOMORROW}`).delete());
+  });
+
+  test("로그인하지 않으면 누가 잡았는지 담긴 칸 문서는 볼 수 없다", async () => {
+    await book(ku("minsu"), "minsu", "b1", tomorrow(20, 24));
+    const anon = env.unauthenticatedContext().firestore();
+    await assertFails(anon.collection("slots").where("date", ">=", TOMORROW).limit(1).get());
+    await assertFails(anon.doc(`slots/${slotKey(TOMORROW, 20)}`).get());
     await assertFails(anon.collection("bookings").limit(1).get());
     await assertFails(anon.doc("bookingDetails/b1").get());
     await assertFails(anon.doc(`slots/${slotKey(TOMORROW, 20)}`).delete());
@@ -341,19 +385,24 @@ describe("예약 만들기", () => {
     for (const s of slotsOf(tomorrow(22, 32)))
       shrink.delete(db.doc(`slots/${slotKey(TOMORROW, s)}`));
     shrink.update(db.doc(claimKey("minsu", TOMORROW)), { held: heldList([20, 21]) });
+    await releasePublic(shrink, db, TOMORROW, slotsOf(tomorrow(22, 32)));
     await assertSucceeds(shrink.commit());
+    expect(await publicTaken(TOMORROW)).toEqual([20, 21]);
 
     const cancel = db.batch();
     cancel.delete(db.doc("bookings/b1"));
     cancel.delete(db.doc("bookingDetails/b1"));
     for (const s of [20, 21]) cancel.delete(db.doc(`slots/${slotKey(TOMORROW, s)}`));
     cancel.update(db.doc(claimKey("minsu", TOMORROW)), { held: heldList([]) });
+    await releasePublic(cancel, db, TOMORROW, [20, 21]);
     await assertSucceeds(cancel.commit());
+    expect(await publicTaken(TOMORROW)).toEqual([]);
   });
 
   test("관리자는 6시간짜리 예약도 통째로 강제 취소할 수 있다", async () => {
     await book(ku("minsu"), "minsu", "b1", tomorrow(20, 32));
     await assertSucceeds(cancelWhole(ku("helper", ADMIN), "b1", tomorrow(20, 32), "minsu"));
+    expect(await publicTaken(TOMORROW)).toEqual([]);
   });
 
   test("6시간을 넘으면 예약되지 않는다", async () => {
@@ -445,6 +494,79 @@ describe("하루 6시간 합산", () => {
         .doc(claimKey("minsu", TOMORROW))
         .update({ held: heldList([]) }),
     );
+  });
+});
+
+describe("공개 요약", () => {
+  const ref = (db: Db, date = TOMORROW) => db.doc(`publicDays/${date}`);
+  beforeEach(async () => {
+    await book(ku("minsu"), "minsu", "b1", tomorrow(20, 24));
+  });
+
+  test("실제로 빈 칸을 찼다고 쓸 수 없다", async () => {
+    const db = ku("jiho");
+    await assertFails(ref(db).update({ taken: arrayUnion(30) }));
+    await assertFails(ref(db).update({ taken: arrayUnion(30, 31) }));
+    await assertFails(ref(db, kstDate(2)).set({ date: kstDate(2), taken: [30] }));
+  });
+
+  test("실제로 찬 칸을 비었다고 쓸 수 없다", async () => {
+    const db = ku("jiho");
+    await assertFails(ref(db).update({ taken: arrayRemove(20) }));
+    await assertFails(ref(db).update({ taken: [] }));
+    await assertFails(ref(db).delete());
+  });
+
+  test("칸이 아닌 값, 겹친 칸, 다른 필드, 빈 문서는 쓸 수 없다", async () => {
+    const db = ku("minsu");
+    for (const taken of [["20"], [20, 21, 22, 23, 48], [20, 21, 22, 23, 23], "20", null])
+      await assertFails(ref(db).update({ taken }));
+    await assertFails(ref(db).update({ uid: "minsu" }));
+    await assertFails(ref(db, kstDate(2)).set({ date: kstDate(2), taken: [] }));
+    await assertFails(ref(db, "아무거나").set({ date: "아무거나", taken: [] }));
+  });
+
+  test("요약에서 빠진 칸은 실제 칸대로 바로잡을 수 있고, 빠져 있어도 예약을 취소할 수 있다", async () => {
+    await env.withSecurityRulesDisabled((ctx) => ref(ctx.firestore()).update({ taken: [21, 40] }));
+    await assertSucceeds(ref(ku("jiho")).update({ taken: [20, 21, 22, 23] }));
+    await env.withSecurityRulesDisabled((ctx) => ref(ctx.firestore()).update({ taken: [21] }));
+    await assertSucceeds(
+      splitAfterFirst(ku("minsu"), "minsu", "b1", tomorrow(20, 24), [20, -1, 22, 23]),
+    );
+  });
+
+  test("요약이 생기기 전에 만든 6시간 예약도 요약 없이 취소할 수 있다", async () => {
+    const r = { date: kstDate(2), start: 0, end: 12 };
+    await book(ku("jiho"), "jiho", "b2", r);
+    await env.withSecurityRulesDisabled((ctx) => ref(ctx.firestore(), r.date).delete());
+    await assertSucceeds(cancelWhole(ku("jiho"), "b2", r, "jiho", { logId: null }));
+    expect(await publicTaken(r.date)).toBeNull();
+  });
+
+  test("이미 36칸이 찬 날에도 6시간을 예약하고, 나누고, 강제 취소할 수 있다", async () => {
+    const date = kstDate(3);
+    for (const [i, uid] of ["a1", "a2", "a3"].entries())
+      await book(ku(uid), uid, uid, { date, start: 12 + i * 12, end: 24 + i * 12 });
+    const r = { date, start: 0, end: 12 };
+    await assertSucceeds(book(ku("jiho"), "jiho", "b2", r));
+    await assertSucceeds(
+      cancelWhole(ku("helper", ADMIN), "b2", r, "jiho", {
+        log: { email: "jiho@korea.ac.kr" },
+      }),
+    );
+    await assertSucceeds(book(ku("jiho"), "jiho", "b3", r));
+    await assertSucceeds(
+      splitAfterFirst(ku("jiho"), "jiho", "b3", r, [0, -1, ...slotsOf(r).slice(2)]),
+    );
+    expect(await publicTaken(date)).toEqual([0, ...slotsOf({ date, start: 2, end: 48 })]);
+  });
+
+  test("같은 날 동시에 들어온 예약이 서로의 칸을 지우지 않는다", async () => {
+    const people = ["a1", "a2", "a3", "a4"];
+    await Promise.all(
+      people.map((uid, i) => book(ku(uid), uid, uid, tomorrow(24 + i * 6, 30 + i * 6))),
+    );
+    expect(await publicTaken(TOMORROW)).toEqual(slotsOf(tomorrow(20, 48)));
   });
 });
 
@@ -586,6 +708,7 @@ describe("취소", () => {
     batch.update(db.doc(claimKey("minsu", TOMORROW)), {
       held: heldList([20, 21, -1, -1, 24, 25, 26, 27]),
     });
+    await releasePublic(batch, db, TOMORROW, [22, 23]);
     await assertSucceeds(batch.commit());
   });
 
@@ -596,6 +719,7 @@ describe("취소", () => {
     await assertSucceeds(
       splitAfterFirst(ku("minsu"), "minsu", "long", whole, [20, -1, ...slotsOf(whole).slice(2)]),
     );
+    expect(await publicTaken(whole.date)).toEqual([20, ...slotsOf(whole).slice(2)]);
   });
 
   test("q가 없는 이관 예약도 가운데를 취소해 나눌 수 있다", async () => {

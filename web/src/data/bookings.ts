@@ -1,4 +1,6 @@
 import {
+  arrayRemove,
+  arrayUnion,
   collection,
   doc,
   type FirestoreError,
@@ -15,8 +17,8 @@ import {
   writeBatch,
 } from "firebase/firestore";
 import { planCancel } from "../domain/cancelPlan";
-import { bookingsFromSlots, isPastBooking } from "../domain/day";
-import { MAX_SLOTS, maskName, seoulClock, SLOTS_PER_DAY } from "../domain/time";
+import { bookingsFromTaken, isPastBooking } from "../domain/day";
+import { MAX_SLOTS, maskName, seoulClock } from "../domain/time";
 import { listenDoc, listenQuery } from "./listen";
 import { db } from "../lib/firebase";
 import {
@@ -29,7 +31,7 @@ import {
   parseDoc,
   parseDocs,
   profileSchema,
-  takenSlotSchema,
+  publicDaySchema,
 } from "./schemas";
 
 export type Me = { readonly uid: string; readonly email: string; readonly name: string };
@@ -83,6 +85,19 @@ const releaseClaims = async (
   batch.update(ref, { held: held.map((s) => (freed.includes(s) ? FREE : s)) });
 };
 
+// 로그인하지 않은 사람이 보는 날짜별 찬 칸. 같은 날 예약이 동시에 들어와도 서로 덮어쓰지 않게 바뀐 칸만 더하고 뺀다.
+const publicDayRef = (date: string) => doc(db, "publicDays", date);
+
+const releasePublic = async (
+  batch: WriteBatch,
+  date: string,
+  freed: readonly number[],
+): Promise<void> => {
+  // 공개 요약이 생기기 전에 만든 예약도 취소할 수 있게, 문서가 없으면 건너뛴다.
+  if (!(await getDoc(publicDayRef(date))).exists()) return;
+  batch.update(publicDayRef(date), { taken: arrayRemove(...freed) });
+};
+
 type OnError = (e: FirestoreError) => void;
 
 export const watchBookingsBetween = (
@@ -97,7 +112,7 @@ export const watchBookingsBetween = (
     onError,
   );
 
-/** 로그인 없이 볼 수 있는 일주일치 예약 현황. 규칙이 이 개수를 넘거나 오늘 이전을 묻는 조회를 막는다. */
+/** 로그인 없이 볼 수 있는 일주일치 예약 현황. 날짜마다 문서 하나이고, 규칙이 7개를 넘거나 오늘 이전을 묻는 조회를 막는다. */
 export const watchTakenInWeek = (
   from: string,
   to: string,
@@ -107,12 +122,12 @@ export const watchTakenInWeek = (
   const { today } = seoulClock(new Date());
   return listenQuery(
     query(
-      collection(db, "slots"),
+      collection(db, "publicDays"),
       where("date", ">=", from < today ? today : from),
       where("date", "<=", to),
-      limit(7 * SLOTS_PER_DAY),
+      limit(7),
     ),
-    (snap) => onData(bookingsFromSlots(parseDocs(takenSlotSchema, snap.docs))),
+    (snap) => onData(bookingsFromTaken(parseDocs(publicDaySchema, snap.docs))),
     onError,
   );
 };
@@ -216,6 +231,7 @@ export const createBooking = async (me: Me, nb: NewBooking): Promise<string> => 
       next[q] = s;
       tx.set(slotRef(nb.date, s), { bookingId: ref.id, uid: me.uid, date: nb.date, slot: s, q });
     }
+    tx.set(publicDayRef(nb.date), { date: nb.date, taken: arrayUnion(...slots) }, { merge: true });
     tx.set(claimRef(me.uid, nb.date), { uid: me.uid, date: nb.date, held: next });
     tx.set(detailsRef(ref.id), {
       uid: me.uid,
@@ -266,6 +282,7 @@ export const cancelSlots = async (booking: Booking, picked: ReadonlySet<number>)
     }
   }
   await releaseClaims(batch, booking.uid, booking.date, plan.removed);
+  await releasePublic(batch, booking.date, plan.removed);
   await batch.commit();
 };
 
@@ -303,6 +320,7 @@ export const forceCancel = async ({
     at: serverTimestamp(),
   });
   await releaseClaims(batch, booking.uid, booking.date, range(booking.start, booking.end));
+  await releasePublic(batch, booking.date, range(booking.start, booking.end));
   await batch.commit();
   return { logId: log.id, hasEmail: email !== "" };
 };
