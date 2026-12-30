@@ -275,7 +275,7 @@ export type ForceCancel = {
   readonly by: string;
 };
 
-/** 강제 취소하고 취소 기록 ID를 돌려준다. 메일은 이 기록을 보고 Apps Script가 보낸다. */
+/** 강제 취소하고 취소 기록 ID(예약 ID와 같다)를 돌려준다. 메일은 이 기록을 보고 Apps Script가 보낸다. */
 export const forceCancel = async ({
   booking,
   details,
@@ -283,9 +283,10 @@ export const forceCancel = async ({
   by,
 }: ForceCancel): Promise<string> => {
   const batch = writeBatch(db);
-  const log = doc(collection(db, "cancelLogs"));
+  const log = doc(db, "cancelLogs", booking.id);
   batch.delete(bookingRef(booking.id));
-  if (details) batch.delete(detailsRef(booking.id));
+  // details를 못 불러왔어도 문서는 남아 있을 수 있고, 남기면 규칙이 거절하므로 항상 지운다.
+  batch.delete(detailsRef(booking.id));
   for (const s of range(booking.start, booking.end)) batch.delete(slotRef(booking.date, s));
   batch.set(log, {
     date: booking.date,
