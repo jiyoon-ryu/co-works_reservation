@@ -43,8 +43,20 @@ beforeEach(async () => {
   });
 });
 
-const ku = (uid: string, email = `${uid}@korea.ac.kr`): Db =>
-  env.authenticatedContext(uid, { email, email_verified: true }).firestore();
+type SignIn = { readonly sign_in_provider: "google.com" | "password" };
+const GOOGLE: SignIn = { sign_in_provider: "google.com" };
+const PASSWORD: SignIn = { sign_in_provider: "password" };
+
+/** 이메일이 확인된 계정. signIn이 null이면 토큰에 firebase 클레임이 없다. */
+const ku = (uid: string, email = `${uid}@korea.ac.kr`, signIn: SignIn | null = GOOGLE): Db => {
+  // 라이브러리는 firebase 클레임을 통째로 바꾸고, undefined면 토큰에서 뺀다. 키를 아예 안 주면 "custom"을 채운다.
+  const token: Record<string, unknown> = {
+    email,
+    email_verified: true,
+    firebase: signIn ?? undefined,
+  };
+  return env.authenticatedContext(uid, token).firestore();
+};
 
 const kstDate = (offsetDays: number): string =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(
@@ -208,10 +220,54 @@ describe("기존 사이트 컨렉션", () => {
   });
 });
 
+describe("로그인 방식", () => {
+  const others = [
+    ["이메일/비밀번호", PASSWORD],
+    ["로그인 방식을 알 수 없는", null],
+  ] as const;
+
+  test("Google로 로그인한 학교 계정은 읽고 예약할 수 있다", async () => {
+    const db = ku("minsu");
+    await assertSucceeds(book(db, "minsu", "b1", tomorrow(20, 24)));
+    await assertSucceeds(db.doc("bookings/b1").get());
+    await assertSucceeds(db.doc("bookingDetails/b1").get());
+  });
+
+  for (const [label, signIn] of others) {
+    test(`${label} 토큰은 학교 이메일이 확인돼 있어도 읽거나 쓸 수 없다`, async () => {
+      await book(ku("minsu"), "minsu", "b1", tomorrow(20, 24));
+      const db = ku("minsu", undefined, signIn);
+      await assertFails(db.doc("bookings/b1").get());
+      await assertFails(db.doc("bookingDetails/b1").get());
+      await assertFails(db.doc(`slots/${slotKey(TOMORROW, 20)}`).get());
+      await assertFails(db.doc("users/minsu").set({ studentId: "2022130123" }));
+      await assertFails(cancelWhole(db, "b1", tomorrow(20, 24), "minsu", { logId: null }));
+      const jiho = ku("jiho", undefined, signIn);
+      await assertFails(book(jiho, "jiho", "b2", tomorrow(30, 32)));
+    });
+
+    test(`${label} 토큰은 관리자 이메일이어도 관리자 권한을 얻지 못한다`, async () => {
+      await book(ku("minsu"), "minsu", "b1", tomorrow(20, 24));
+      const admin = ku("helper", ADMIN, signIn);
+      await assertFails(admin.doc("bookingDetails/b1").get());
+      await assertFails(admin.doc(`admins/${ADMIN}`).get());
+      await assertFails(cancelWhole(admin, "b1", tomorrow(20, 24), "minsu"));
+      await assertFails(ku("boss", SUPER, signIn).doc("meta/roles").get());
+    });
+
+    test(`${label} 토큰도 로그인하지 않은 사람만큼은 찬 칸을 볼 수 있다`, async () => {
+      const slots = ku("minsu", undefined, signIn)
+        .collection("slots")
+        .where("date", ">=", TOMORROW);
+      await assertSucceeds(slots.limit(336).get());
+      await assertFails(slots.get());
+    });
+  }
+});
+
 describe("예약 만들기", () => {
   test("학교 계정이 아니면 예약 목록을 읽을 수 없다", async () => {
-    const outsider = env.authenticatedContext("x", { email: "x@gmail.com", email_verified: true });
-    await assertFails(outsider.firestore().doc("bookings/any").get());
+    await assertFails(ku("x", "x@gmail.com").doc("bookings/any").get());
   });
 
   test("로그인하지 않으면 오늘부터 찬 칸만 일주일치까지 볼 수 있다", async () => {
