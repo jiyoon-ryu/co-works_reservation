@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { type Booking, bookingsFromSlots, dayContext, freeSlotsLeft, nextFreeStarts } from "./day";
+import { type Booking, bookingsFromTaken, dayContext, freeSlotsLeft, nextFreeStarts } from "./day";
 
 const booking = (date: string, start: number, end: number): Booking => ({
   id: `${date}-${start}`,
@@ -11,18 +11,19 @@ const booking = (date: string, start: number, end: number): Booking => ({
   purpose: "스터디",
 });
 
-describe("bookingsFromSlots", () => {
-  test("순서와 상관없이 같은 예약의 칸을 묶고, 맞붙은 다른 예약은 나눈다", () => {
-    const taken = (bookingId: string, slot: number) => ({
-      bookingId,
-      uid: "u",
-      date: "2026-12-08",
-      slot,
-    });
-    const bookings = bookingsFromSlots([taken("a", 21), taken("b", 22), taken("a", 20)]);
-    expect(bookings.map(({ id, start, end }) => ({ id, start, end }))).toEqual([
-      { id: "a", start: 20, end: 22 },
-      { id: "b", start: 22, end: 23 },
+describe("bookingsFromTaken", () => {
+  test("순서와 상관없이 날짜마다 이어진 칸을 한 덩어리로 묶는다", () => {
+    const bookings = bookingsFromTaken([
+      { date: "2026-12-08", taken: [47, 21, 0, 20, 22, 30] },
+      { date: "2026-12-09", taken: [] },
+      { date: "2026-12-10", taken: [0] },
+    ]);
+    expect(bookings.map(({ date, start, end }) => [date, start, end])).toEqual([
+      ["2026-12-08", 0, 1],
+      ["2026-12-08", 20, 23],
+      ["2026-12-08", 30, 31],
+      ["2026-12-08", 47, 48],
+      ["2026-12-10", 0, 1],
     ]);
   });
 });

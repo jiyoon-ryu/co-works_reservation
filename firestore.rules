@@ -199,11 +199,8 @@ service cloud.firestore {
     }
 
     match /slots/{sid} {
-      // 어느 칸이 찼는지는 로그인 없이도 볼 수 있다. 카카오톡 안에서는 Google 로그인이 막히기 때문이다.
-      // 이름과 목적은 bookings에만 있어 학교 계정만 읽는다. 로그인하지 않은 조회는 오늘부터, 한 번에 일주일치(7일 × 48칸)까지다.
-      // 칸에는 uid가 있어, 지난 기록까지 열면 한 사람의 이용 내역을 이어 볼 수 있다.
-      allow get: if kuUser();
-      allow list: if kuUser() || (request.query.limit <= 336 && resource.data.date >= koreaToday());
+      // 칸에는 uid와 예약 ID가 있어 한 사람의 예약을 이어 볼 수 있다. 로그인하지 않은 사람에게는 publicDays만 연다.
+      allow read: if kuUser();
       allow create: if kuUser()
         && request.resource.data.keys().hasOnly(['bookingId', 'uid', 'date', 'slot', 'q'])
         && request.resource.data.uid == request.auth.uid
@@ -224,6 +221,44 @@ service cloud.firestore {
         && !bookingCovers(resource.data.bookingId, resource.data.date, resource.data.slot, resource.data.uid)
         && (!('q' in resource.data)
           || getAfter(claimPath(resource.data.uid, resource.data.date)).data.held[resource.data.q] != resource.data.slot);
+    }
+
+    // 날짜마다 찬 칸 번호만 모은 공개 요약. 카카오톡 안에서는 Google 로그인이 막혀, 로그인 없이도 찬 시간을 보여 준다.
+    // 새로 넣는 칸은 이 요청 뒤에 실제로 있어야 하고, 빼는 칸은 없어야 한다. 그래서 거짓 현황을 써넣을 수 없다.
+    // 거꾸로 slots를 바꾸면서 요약을 빠뜨리는 것은 막지 않는다. 막으려면 칸 규칙이 이 문서를 더 읽어야 해서,
+    // 이미 20회 한도에 가까운 6시간 예약·강제 취소의 문서 접근이 늘어난다. 지금 읽는 칸은 모두 같은 요청의 다른 규칙도 읽는다.
+    function slotTaken(date, s) {
+      return existsAfter(/databases/$(database)/documents/slots/$(slotId(date, s)));
+    }
+    function publicEntriesOk(date, changed, taken) {
+      let n = changed.size();
+      return n <= 12
+        && (n <= 0 || slotTaken(date, changed[0]) == taken) && (n <= 1 || slotTaken(date, changed[1]) == taken)
+        && (n <= 2 || slotTaken(date, changed[2]) == taken) && (n <= 3 || slotTaken(date, changed[3]) == taken)
+        && (n <= 4 || slotTaken(date, changed[4]) == taken) && (n <= 5 || slotTaken(date, changed[5]) == taken)
+        && (n <= 6 || slotTaken(date, changed[6]) == taken) && (n <= 7 || slotTaken(date, changed[7]) == taken)
+        && (n <= 8 || slotTaken(date, changed[8]) == taken) && (n <= 9 || slotTaken(date, changed[9]) == taken)
+        && (n <= 10 || slotTaken(date, changed[10]) == taken) && (n <= 11 || slotTaken(date, changed[11]) == taken);
+    }
+    match /publicDays/{date} {
+      allow get: if kuUser();
+      allow list: if kuUser() || (request.query.limit <= 7 && resource.data.date >= koreaToday());
+      // 빈 문서는 만들 수 없으므로, 실제 칸이 있는 날짜에만 문서가 생긴다.
+      allow create: if kuUser()
+        && request.resource.data.keys().hasOnly(['date', 'taken'])
+        && request.resource.data.date == date
+        && request.resource.data.taken is list && request.resource.data.taken.size() > 0
+        && request.resource.data.taken.size() == request.resource.data.taken.toSet().size()
+        && publicEntriesOk(date, request.resource.data.taken, true);
+      allow update: if kuUser()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['taken'])
+        && request.resource.data.taken is list
+        && request.resource.data.taken.size() == request.resource.data.taken.toSet().size()
+        && publicEntriesOk(date, request.resource.data.taken.removeAll(resource.data.taken), true)
+        // 옮긴 기존 예약은 6시간보다 길 수 있다. 한 번에 12칸 넘게 빼는 것은 칸마다 확인할 수 없어 관리자의 강제 취소에만 받는다.
+        && ((resource.data.taken.removeAll(request.resource.data.taken).size() > 12 && isStaff())
+          || publicEntriesOk(date, resource.data.taken.removeAll(request.resource.data.taken), false));
+      allow delete: if false;
     }
 
     match /dayClaims/{id} {
