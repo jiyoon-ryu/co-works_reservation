@@ -543,6 +543,16 @@ describe("공개 요약", () => {
     expect(await publicTaken(r.date)).toBeNull();
   });
 
+  test("6시간보다 긴 이관 예약도 관리자는 강제 취소하고, 학생은 12칸 넘게 뺄 수 없다", async () => {
+    const long = { date: kstDate(2), start: 10, end: 26 };
+    await putLegacy("legacy-long", long, null);
+    await assertFails(ref(ku("jiho"), long.date).update({ taken: arrayRemove(...slotsOf(long)) }));
+    await assertSucceeds(
+      cancelWhole(ku("helper", ADMIN), "legacy-long", long, null, { log: NO_DETAILS }),
+    );
+    expect(await publicTaken(long.date)).toEqual([]);
+  });
+
   test("이미 36칸이 찬 날에도 6시간을 예약하고, 나누고, 강제 취소할 수 있다", async () => {
     const date = kstDate(3);
     for (const [i, uid] of ["a1", "a2", "a3"].entries())

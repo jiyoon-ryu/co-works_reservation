@@ -221,7 +221,9 @@ service cloud.firestore {
         && request.resource.data.taken is list
         && request.resource.data.taken.size() == request.resource.data.taken.toSet().size()
         && publicEntriesOk(date, request.resource.data.taken.removeAll(resource.data.taken), true)
-        && publicEntriesOk(date, resource.data.taken.removeAll(request.resource.data.taken), false);
+        // 옮긴 기존 예약은 6시간보다 길 수 있다. 한 번에 12칸 넘게 빼는 것은 칸마다 확인할 수 없어 관리자의 강제 취소에만 받는다.
+        && ((resource.data.taken.removeAll(request.resource.data.taken).size() > 12 && isStaff())
+          || publicEntriesOk(date, resource.data.taken.removeAll(request.resource.data.taken), false));
       allow delete: if false;
     }
 
