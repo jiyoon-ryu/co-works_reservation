@@ -300,7 +300,7 @@ bun run deploy:test
 - **CSP(콘텐츠 보안 정책)**는 `Content-Security-Policy`로 실제 적용됩니다. 허용하지 않은 주소의 스크립트·연결·이미지와 인라인 스크립트·스타일은 브라우저가 막습니다. 로컬에서는 빌드한 화면과 Google 계정 선택 창이 열리는 것까지만 확인했고, 로그인 완료와 메일·캘린더 응답은 테스트 사이트에서 확인해야 합니다. 콘솔에 오류가 나오면 막힌 주소를 `firebase.json`의 해당 항목(`connect-src` 등)에 더합니다. `img-src`의 `cleardot.gif`는 Firestore SDK가 연결이 끊겼을 때 인터넷 상태를 확인하는 이미지입니다. 개발자 도구 Issues 탭에 `eval` 차단이 한 건 보일 수 있는데, zod가 `eval`을 쓸 수 있는지 시험하는 것이라 기능에는 영향이 없습니다. `unsafe-eval`은 넣지 마세요.
 - **Firebase API 키**는 브라우저에 공개되는 값입니다. Google Cloud 콘솔 → API 및 서비스 → 사용자 인증 정보에서 이 키를 열고 **API 제한사항**을 Identity Toolkit API, Token Service API, Cloud Firestore API로만 좁힙니다. **웹사이트(HTTP 리퍼러) 제한은 걸지 마세요.** Apps Script가 같은 키로 Google 서버에서 로그인 토큰을 확인하는데, 이 요청에는 리퍼러가 없어 막힙니다.
 - **App Check**는 넣지 않았습니다. Firestore에 App Check를 시행하면 Apps Script의 Firestore 읽기가 막혀 메일과 캘린더가 멈춥니다. 남용은 규칙(학교 계정, 하루 6시간)과 Apps Script 요청 한도로 막습니다.
-- **의존성 감사**: Dependabot은 GitHub Actions 버전만 올립니다(`.github/dependabot.yml`). `web/` 패키지는 Dependabot이 아직 Bun 1.4 lockfile을 읽지 못해, `Dependency audit` 워크플로가 매주와 의존성을 바꾸는 PR에서 `bun audit`으로 배포 패키지의 high 이상 취약점을 검사합니다. 개발 도구(firebase-tools)의 취약점은 배포되지 않아 검사에서 뺍니다.
+- **의존성 감사**: Dependabot은 GitHub Actions 버전만 올립니다(`.github/dependabot.yml`). 액션은 태그가 아니라 커밋 SHA로 고정하고, Dependabot이 SHA와 뒤의 버전 주석을 함께 올립니다. `web/` 패키지는 Dependabot이 아직 Bun 1.4 lockfile을 읽지 못해, `Dependency audit` 워크플로가 매주와 의존성을 바꾸는 PR에서 `bun audit`으로 배포 패키지의 high 이상 취약점을 검사합니다. 개발 도구(firebase-tools)의 취약점은 배포되지 않아 검사에서 뺍니다.
 
 ---
 
