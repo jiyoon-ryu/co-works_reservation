@@ -1,7 +1,14 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type Booking, bookingAt } from "../domain/day";
 import type { Selection } from "../domain/selection";
-import { type Clock, durationLabel, isPastSlot, rangeLabel, slotLabel } from "../domain/time";
+import {
+  type Clock,
+  durationLabel,
+  isBeyondHorizon,
+  isPastSlot,
+  rangeLabel,
+  slotLabel,
+} from "../domain/time";
 
 type Props = {
   readonly date: string;
@@ -126,7 +133,7 @@ export const DayTimeline = ({
           )}
         </button>,
       );
-    } else if (isPastSlot(clock, date, x)) {
+    } else if (isBeyondHorizon(clock.today, date) || isPastSlot(clock, date, x)) {
       cells.push(
         <div key={`p${x}`} className="dslot slot-past" style={at(row(x), 2)} aria-hidden="true" />,
       );

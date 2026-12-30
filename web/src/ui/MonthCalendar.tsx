@@ -1,6 +1,15 @@
 import { bookedSlots, type Booking, heatLevel } from "../domain/day";
 import { dayTone, holidayName } from "../domain/holidays";
-import { addDays, DOW, dateLabel, durationLabel, toDate, toKey, weekStart } from "../domain/time";
+import {
+  addDays,
+  DOW,
+  dateLabel,
+  durationLabel,
+  isBeyondHorizon,
+  toDate,
+  toKey,
+  weekStart,
+} from "../domain/time";
 import { Icon } from "./Icon";
 
 type Props = {
@@ -82,7 +91,7 @@ export const MonthCalendar = ({
             "day",
             loading ? "sk-fill" : `c${heatLevel(slots)}`,
             dayTone(date),
-            date < today ? "past" : "",
+            date < today || isBeyondHorizon(today, date) ? "past" : "",
             date === today ? "today" : "",
             ws && we && date >= ws && date <= we ? "in-week" : "",
           ].join(" ");

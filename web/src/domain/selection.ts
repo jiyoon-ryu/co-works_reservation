@@ -1,4 +1,4 @@
-import { MAX_SLOTS, SLOTS_PER_DAY, slotLabel } from "./time";
+import { HORIZON_MESSAGE, MAX_SLOTS, SLOTS_PER_DAY, slotLabel } from "./time";
 
 export type Selection = { readonly date: string; readonly start: number; readonly end: number };
 
@@ -18,16 +18,19 @@ export type Block =
   | { readonly kind: "tooLong" }
   | { readonly kind: "dailyCap"; readonly leftSlots: number }
   | { readonly kind: "past" }
+  | { readonly kind: "tooFar" }
   | { readonly kind: "taken"; readonly from: number };
 
 export type DayContext = {
   readonly isPast: (slot: number) => boolean;
+  readonly tooFar: boolean;
   /** 그 칸을 차지한 예약의 시작 칸. 비어 있으면 null. */
   readonly takenFrom: (slot: number) => number | null;
   readonly myUsedSlots: number;
 };
 
 export const blockOf = (ctx: DayContext, start: number, end: number): Block | null => {
+  if (ctx.tooFar) return { kind: "tooFar" };
   if (end > SLOTS_PER_DAY) return { kind: "midnight" };
   if (end - start > MAX_SLOTS) return { kind: "tooLong" };
   if (ctx.myUsedSlots + end - start > MAX_SLOTS) {
@@ -51,6 +54,8 @@ export const blockMessage = (b: Block): string => {
       return "하루 최대 6시간까지 예약할 수 있어요";
     case "past":
       return "지난 시간은 예약할 수 없어요";
+    case "tooFar":
+      return HORIZON_MESSAGE;
     case "taken":
       return `${slotLabel(b.from)}부터 다른 예약이 있어서 더 늘릴 수 없어요`;
     default: {

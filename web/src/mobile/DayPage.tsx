@@ -24,6 +24,8 @@ import {
   DOW,
   dateLabel,
   durationLabel,
+  HORIZON_MESSAGE,
+  isBeyondHorizon,
   isDateKey,
   rangeLabel,
   toDate,
@@ -185,7 +187,7 @@ const DayView = ({ date, preset }: { readonly date: string; readonly preset: Pre
           <Link
             key={d}
             to={`/day/${d}`}
-            className={`${dayTone(d)} ${d === clock.today ? "today" : ""} ${d < clock.today ? "past" : ""}`}
+            className={`${dayTone(d)} ${d === clock.today ? "today" : ""} ${d < clock.today || isBeyondHorizon(clock.today, d) ? "past" : ""}`}
             aria-current={d === date ? "date" : undefined}
             aria-label={`${dateLabel(d)}${holidayName(d) ? ` ${holidayName(d)}` : ""}`}
           >
@@ -204,11 +206,13 @@ const DayView = ({ date, preset }: { readonly date: string; readonly preset: Pre
       </div>
       <div className="daymeta">
         <span>
-          {presetMissed
-            ? "고른 시간은 지금 예약할 수 없어요. 다시 골라 주세요"
-            : sel
-              ? "다른 칸을 누르면 끝 시간이 바뀌어요"
-              : "시작할 칸을 누르면 1시간이 잡혀요"}
+          {ctx.tooFar
+            ? HORIZON_MESSAGE
+            : presetMissed
+              ? "고른 시간은 지금 예약할 수 없어요. 다시 골라 주세요"
+              : sel
+                ? "다른 칸을 누르면 끝 시간이 바뀌어요"
+                : "시작할 칸을 누르면 1시간이 잡혀요"}
         </span>
         {ready ? (
           <span>남은 {durationLabel(freeSlotsLeft(bookings, date, clock))}</span>

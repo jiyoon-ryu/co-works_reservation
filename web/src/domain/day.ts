@@ -1,5 +1,5 @@
 import type { DayContext } from "./selection";
-import { type Clock, isPastSlot } from "./time";
+import { type Clock, isBeyondHorizon, isPastSlot } from "./time";
 
 export type Booking = {
   readonly id: string;
@@ -54,12 +54,14 @@ export const dayContext = (
   const day = onDate(bookings, date);
   return {
     isPast: (x) => isPastSlot(clock, date, x),
+    tooFar: isBeyondHorizon(clock.today, date),
     takenFrom: (x) => bookingAt(day, x)?.start ?? null,
     myUsedSlots: day.filter((b) => b.uid === uid).reduce((sum, b) => sum + b.end - b.start, 0),
   };
 };
 
 export const freeSlotsLeft = (bookings: readonly Booking[], date: string, clock: Clock): number => {
+  if (isBeyondHorizon(clock.today, date)) return 0;
   const day = onDate(bookings, date);
   let n = 0;
   for (let x = 0; x < 48; x++) if (!bookingAt(day, x) && !isPastSlot(clock, date, x)) n++;
