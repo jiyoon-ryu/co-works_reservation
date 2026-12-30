@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { type Booking, bookingsFromSlots, nextFreeStarts } from "./day";
+import { type Booking, bookingsFromSlots, dayContext, freeSlotsLeft, nextFreeStarts } from "./day";
 
 const booking = (date: string, start: number, end: number): Booking => ({
   id: `${date}-${start}`,
@@ -24,6 +24,18 @@ describe("bookingsFromSlots", () => {
       { id: "a", start: 20, end: 22 },
       { id: "b", start: 22, end: 23 },
     ]);
+  });
+});
+
+describe("예약할 수 있는 마지막 날", () => {
+  const clock = { today: "2026-12-04", firstOpenSlot: 29 };
+
+  test("90일 뒤는 하루 종일 비어 있고, 91일 뒤는 남은 시간이 없다", () => {
+    const [last, beyond] = ["2027-03-04", "2027-03-05"] as const;
+    expect(dayContext([], last, "u", clock).tooFar).toBe(false);
+    expect(freeSlotsLeft([], last, clock)).toBe(48);
+    expect(dayContext([], beyond, "u", clock).tooFar).toBe(true);
+    expect(freeSlotsLeft([], beyond, clock)).toBe(0);
   });
 });
 

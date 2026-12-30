@@ -11,7 +11,15 @@ import {
   stepEnd,
   tapSlot,
 } from "../domain/selection";
-import { addDays, addMonths, isDateKey, monthStart, toDate, weekStart } from "../domain/time";
+import {
+  addDays,
+  addMonths,
+  HORIZON_MESSAGE,
+  isDateKey,
+  monthStart,
+  toDate,
+  weekStart,
+} from "../domain/time";
 import { useMyBookings, useVisibleBookings } from "../hooks/useBookings";
 import { useClock } from "../hooks/env";
 import { dataOr } from "../hooks/useWatch";
@@ -145,6 +153,7 @@ export const DesktopHome = () => {
           <ul className="rules">
             <li>30분 단위로, 1회·1인 하루 최대 6시간까지 예약할 수 있어요.</li>
             <li>지난 시간은 예약할 수 없어요.</li>
+            <li>{HORIZON_MESSAGE}.</li>
             <li>다른 사람 이름은 일부를 가려서 보여 줘요.</li>
           </ul>
         </section>

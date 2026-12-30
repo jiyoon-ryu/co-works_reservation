@@ -1,5 +1,8 @@
 export const SLOTS_PER_DAY = 48;
 export const MAX_SLOTS = 12;
+/** 오늘부터 며칠 뒤 날짜까지 예약할 수 있는지. 바꾸면 firestore.rules의 withinHorizon도 함께 바꾼다. */
+export const HORIZON_DAYS = 90;
+export const HORIZON_MESSAGE = `오늘부터 ${HORIZON_DAYS}일 뒤까지만 예약할 수 있어요`;
 export const DOW = ["일", "월", "화", "수", "목", "금", "토"] as const;
 
 const SEOUL = "Asia/Seoul";
@@ -39,6 +42,9 @@ export const seoulClock = (now: Date): Clock => {
 };
 export const isPastSlot = (clock: Clock, date: string, slot: number): boolean =>
   date < clock.today || (date === clock.today && slot < clock.firstOpenSlot);
+/** 아직 예약을 받지 않는 먼 날짜인지. 날짜 단위라 마지막 날은 하루 종일 예약할 수 있다. */
+export const isBeyondHorizon = (today: string, date: string): boolean =>
+  date > addDays(today, HORIZON_DAYS);
 
 export const slotLabel = (x: number): string =>
   `${String(Math.floor(x / 2)).padStart(2, "0")}:${x % 2 ? "30" : "00"}`;

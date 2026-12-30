@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { durationLabel, groupedRanges, maskName, personName, seoulClock } from "./time";
+import {
+  durationLabel,
+  groupedRanges,
+  isBeyondHorizon,
+  maskName,
+  personName,
+  seoulClock,
+} from "./time";
 
 describe("seoulClock", () => {
   test("한국 시각 13:10이면 13:30 칸(27)부터 예약할 수 있다", () => {
@@ -11,6 +18,13 @@ describe("seoulClock", () => {
 
   test("UTC로는 전날이어도 한국 날짜를 쓴다", () => {
     expect(seoulClock(new Date("2026-12-03T16:00:00Z")).today).toBe("2026-12-04");
+  });
+});
+
+describe("isBeyondHorizon", () => {
+  test("해가 바뀌어도 90일 뒤 날짜까지는 되고 91일 뒤부터 막힌다", () => {
+    expect(isBeyondHorizon("2026-12-04", "2027-03-04")).toBe(false);
+    expect(isBeyondHorizon("2026-12-04", "2027-03-05")).toBe(true);
   });
 });
 

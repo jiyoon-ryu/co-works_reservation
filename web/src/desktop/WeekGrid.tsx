@@ -15,6 +15,8 @@ import {
   DOW,
   dateLabel,
   durationLabel,
+  HORIZON_MESSAGE,
+  isBeyondHorizon,
   isPastSlot,
   rangeLabel,
   slotLabel,
@@ -179,6 +181,7 @@ export const WeekGrid = ({
       return;
     }
     const day = onDate(bookings, date);
+    const tooFar = isBeyondHorizon(clock.today, date);
     for (let x = 0; x < 48;) {
       const b = bookingAt(day, x);
       if (b) {
@@ -212,9 +215,15 @@ export const WeekGrid = ({
             aria-label={`${slotLabel(x)} 선택됨`}
           />,
         );
-      } else if (isPastSlot(clock, date, x)) {
+      } else if (tooFar || isPastSlot(clock, date, x)) {
         cells.push(
-          <div key={id} className="slot slot-past" style={at(x + 1, col)} aria-hidden="true" />,
+          <div
+            key={id}
+            className="slot slot-past"
+            style={at(x + 1, col)}
+            title={tooFar ? HORIZON_MESSAGE : undefined}
+            aria-hidden="true"
+          />,
         );
       } else {
         cells.push(

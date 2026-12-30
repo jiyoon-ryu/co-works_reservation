@@ -286,6 +286,18 @@ describe("예약 만들기", () => {
   test("지난 날짜는 예약되지 않는다", async () => {
     await assertFails(book(ku("minsu"), "minsu", "b1", { date: YESTERDAY, start: 20, end: 22 }));
   });
+
+  test("90일 뒤 날짜는 마지막 칸까지, 6시간을 꽉 채워서도 예약된다", async () => {
+    const date = kstDate(90);
+    await assertSucceeds(book(ku("minsu"), "minsu", "b1", { date, start: 36, end: 48 }));
+    await assertSucceeds(book(ku("jiho"), "jiho", "b2", { date, start: 0, end: 12 }));
+  });
+
+  test("91일 뒤부터는 첫 칸도 예약되지 않는다", async () => {
+    const at = (days: number) => ({ date: kstDate(days), start: 0, end: 1 });
+    await assertFails(book(ku("minsu"), "minsu", "b1", at(91)));
+    await assertFails(book(ku("minsu"), "minsu", "b2", at(365 * 5)));
+  });
 });
 
 describe("하루 6시간 합산", () => {

@@ -41,6 +41,12 @@ service cloud.firestore {
       return timestamp.date(int(d[0]), int(d[1]), int(d[2])) + duration.value(s * 30 - 540, 'm');
     }
 
+    // 오늘(한국 날짜)부터 90일 뒤 날짜의 마지막 칸까지 예약할 수 있다. 몇 계정이 먼 날짜까지 방을 미리 다 잡아 두지 못하게 막는다.
+    // 날짜 수를 바꾸면 web/src/domain/time.ts의 HORIZON_DAYS도 함께 바꾼다.
+    function withinHorizon(date) {
+      return slotTime(date, 0) <= request.time + duration.value(90 * 24, 'h');
+    }
+
     // 예약 범위 [start, end)의 칸은 모두 이 예약을 가리켜야 하고, 범위에서 빠진 칸은 더 이상 가리키면 안 된다.
     // 규칙 언어에 반복문이 없어 최대 12칸(6시간)을 하나씩 펼쳐 검사한다.
     function slotPointsAt(id, date, s) {
@@ -129,6 +135,7 @@ service cloud.firestore {
       allow create: if kuUser() && validBooking(request.resource.data)
         && !exists(/databases/$(database)/documents/cancelLogs/$(id))
         && slotTime(request.resource.data.date, request.resource.data.start) > request.time
+        && withinHorizon(request.resource.data.date)
         && allCovered(id, request.resource.data)
         && existsAfter(/databases/$(database)/documents/bookingDetails/$(id));
       // 본인은 예약을 줄이기만 할 수 있고, 빠지는 칸은 아직 시작하지 않은 시간이어야 한다.
