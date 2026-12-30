@@ -97,7 +97,10 @@ service cloud.firestore {
     function heldShape(h) {
       return h is list && h.size() == 12
         && h[0] is int && h[1] is int && h[2] is int && h[3] is int && h[4] is int && h[5] is int
-        && h[6] is int && h[7] is int && h[8] is int && h[9] is int && h[10] is int && h[11] is int;
+        && h[6] is int && h[7] is int && h[8] is int && h[9] is int && h[10] is int && h[11] is int
+        // 빈 자리(-1)이거나 하루 48칸(0~47) 가운데 하나여야 한다.
+        && h.hasOnly([-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
+          24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47]);
     }
     function entryKept(c, n, i) {
       return c.held[i] == n[i] || c.held[i] < 0 || !heldBy(c.uid, c.date, c.held[i]);
@@ -188,10 +191,15 @@ service cloud.firestore {
 
     match /dayClaims/{id} {
       allow read: if kuUser() && (resource == null || resource.data.uid == request.auth.uid || isStaff());
+      // 예약할 수 있는 날짜에만 만들 수 있다. 아무 문자열이나 받으면 한 계정이 쓸모없는 문서를 끝없이 쌓을 수 있다.
+      // 지난 예약을 강제 취소할 때도 자리를 비우므로 고칠 때는 날짜를 보지 않는다.
       allow create: if kuUser()
         && request.resource.data.keys().hasOnly(['uid', 'date', 'held'])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.date is string
+        && request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.date >= koreaToday()
+        && withinHorizon(request.resource.data.date)
         && id == request.auth.uid + '_' + request.resource.data.date
         && heldShape(request.resource.data.held);
       allow update: if kuUser() && (resource.data.uid == request.auth.uid || isStaff())
@@ -223,9 +231,10 @@ service cloud.firestore {
 
     match /users/{uid} {
       allow read: if kuUser() && request.auth.uid == uid;
-      allow write: if kuUser() && request.auth.uid == uid
+      allow create, update: if kuUser() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['studentId'])
-        && request.resource.data.studentId.matches('^[0-9]{10}$');
+        && request.resource.data.studentId is string && request.resource.data.studentId.matches('^[0-9]{10}$');
+      allow delete: if false;
     }
 
     // 권한 변경(추가·해제·슈퍼 관리자 넘기기)은 같은 요청에서 roleLogs에 기록을 남기고
