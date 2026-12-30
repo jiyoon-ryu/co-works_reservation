@@ -16,6 +16,7 @@ import { maskName, seoulClock } from "../src/domain/time";
  *   bun scripts/migrate-legacy.ts --rebuild-public  # 공개 요약(publicDays)을 오늘부터 실제 칸대로 다시 만든다
  *
  * 옮긴 예약은 migrations/{id}에 남겨, 다시 실행해도 그사이 취소된 예약을 되살리지 않는다.
+ * --undo는 이 표시를 지우지만 취소 기록(cancelLogs)은 남긴다. 기록이 있는 예약은 새 앱에서 강제 취소된 것이라 다시 옮기지 않는다.
  *
  * 운영에 쓸 때는 GOOGLE_APPLICATION_CREDENTIALS로 서비스 계정 키를 지정한다.
  * 에뮬레이터에 쓸 때는 FIRESTORE_EMULATOR_HOST=127.0.0.1:8080을 지정한다.
@@ -80,6 +81,7 @@ if (process.argv.includes("--undo")) {
 
 const snap = await db.collection("reservations").where("date", ">=", today).get();
 let moved = 0;
+let cancelled = 0;
 for (const doc of snap.docs) {
   const parsed = legacySchema.safeParse(doc.data());
   if (!parsed.success) {
@@ -97,6 +99,12 @@ for (const doc of snap.docs) {
   const marker = db.doc(`migrations/${id}`);
   if ((await marker.get()).exists) {
     console.log(`건너뜀 ${doc.id}: 이미 옮겼음`);
+    continue;
+  }
+  // 기록은 고칠 수 없어, 같은 ID로 다시 옮기면 아무도 강제 취소하지 못하는 예약이 된다.
+  if ((await db.doc(`cancelLogs/${id}`).get()).exists) {
+    cancelled++;
+    console.warn(`건너뜀 ${doc.id}: 새 앱에서 관리자가 강제 취소했음 (cancelLogs/${id})`);
     continue;
   }
   const uid = id;
@@ -149,3 +157,4 @@ for (const doc of snap.docs) {
 console.log(
   apply ? `${moved}건을 옮겼어요.` : `${snap.size}건 확인. 실제로 옮기려면 --apply를 붙이세요.`,
 );
+if (cancelled > 0) console.log(`새 앱에서 강제 취소된 ${cancelled}건은 옮기지 않아요.`);

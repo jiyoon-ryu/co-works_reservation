@@ -16,7 +16,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const RANGES = /^\d{2}:\d{2}–\d{2}:\d{2}(, \d{2}:\d{2}–\d{2}:\d{2})*$/;
 const STUDENT_ID = /^\d{10}$/;
 
-// 한 사람이 10분 동안 보낼 수 있는 요청 수. Gmail 하루 발송 한도를 지키기 위한 장치입니다.
+// 한 사람이 10분 동안 보낼 수 있는 메일 요청 수. 캘린더 동기화는 SYNC_LIMIT로 따로 셉니다. Gmail 하루 발송 한도를 지키기 위한 장치입니다.
 const RATE_LIMIT = 30;
 const RATE_WINDOW_SECONDS = 600;
 // 한 사람이 예약·본인 취소로 받는 메일 수. 마지막 메일 뒤 6시간(캐시 최대 보관 시간)이 지나면 다시 셉니다.
@@ -25,7 +25,7 @@ const MAIL_WINDOW_SECONDS = 6 * 60 * 60;
 // 관리자 한 사람이 보낼 수 있는 강제 취소 메일 수. 행사 때 며칠치를 한꺼번에 취소할 만큼은 두고, 세는 방식은 위와 같습니다.
 const FORCE_MAIL_LIMIT = 30;
 // 한 사람이 10분 동안 할 수 있는 캘린더 동기화 수. 동기화는 끝날 때까지 잠금을 쥐어 다른 사람의 메일까지 기다리게 합니다.
-// 앱은 예약·취소마다 메일과 동기화를 한 번씩 요청하므로, RATE_LIMIT의 절반이면 앱만 쓰는 사람은 이 한도에 먼저 걸리지 않습니다.
+// 메일 요청과 함께 세면 강제 취소 15건 만에 RATE_LIMIT가 차서 메일이 빠지므로 따로 셉니다.
 const SYNC_LIMIT = 15;
 // 오늘부터 며칠 뒤까지 예약할 수 있는지. firestore.rules의 withinHorizon, web/src/domain/time.ts의 HORIZON_DAYS와 함께 바꿉니다.
 const HORIZON_DAYS = 90;
@@ -50,7 +50,11 @@ function doPost(e) {
     const data = JSON.parse(e.postData.contents);
     const user = verifyUser(data.idToken);
     if (!user) return jsonResponse({ ok: false, message: "Unauthorized" });
-    if (!withinRateLimit(user.uid)) return jsonResponse({ ok: false, message: "Too many requests" });
+    if (data.type === "calendar_sync") {
+      if (!withinSyncLimit(user.uid)) return jsonResponse({ ok: false, message: "Too many syncs" });
+    } else if (!withinRateLimit(user.uid)) {
+      return jsonResponse({ ok: false, message: "Too many requests" });
+    }
 
     const ctx = { token: data.idToken, user: user };
     switch (data.type) {
@@ -342,7 +346,6 @@ function syncCalendar(ctx, data) {
   if (!calendarId) return { ok: true, skipped: "no calendar" };
   if (!isRealDate(data.date)) return { ok: false, message: "date 형식이 올바르지 않습니다." };
   if (!maySync(ctx, data.date)) return { ok: false, message: "동기화할 수 없는 날짜입니다." };
-  if (!withinSyncLimit(ctx.user.uid)) return { ok: false, message: "Too many syncs" };
   const calendar = CalendarApp.getCalendarById(calendarId);
   if (!calendar) return { ok: false, message: "CALENDAR_ID 캘린더를 찾을 수 없습니다." };
 
@@ -359,14 +362,20 @@ function syncCalendar(ctx, data) {
   }
 }
 
-// 잘못된 문서가 섞여 있으면 캘린더를 건드리기 전에 통째로 거절합니다.
+// 잘못된 문서 하나 때문에 그날 동기화가 통째로 멈추지 않도록 건너뜁니다. 시간을 알 수 없으므로 이미 있는 일정은 그대로 둡니다.
 function buildDay(date, bookings) {
   const dayStart = new Date(date + "T00:00:00+09:00");
-  const reservations = bookings.map(function (b) {
+  const skipped = [];
+  const valid = bookings.filter(function (b) {
     if (b.date !== date || !Number.isInteger(b.start) || !Number.isInteger(b.end)
       || b.start < 0 || b.end > 48 || b.end <= b.start) {
-      throw new Error("예약 형식이 올바르지 않습니다: " + b.id);
+      console.error("예약 형식이 올바르지 않아 건너뜁니다: " + b.id);
+      skipped.push(b.id);
+      return false;
     }
+    return true;
+  });
+  const reservations = valid.map(function (b) {
     const name = String(b.maskedName || "").slice(0, 50);
     const purpose = String(b.purpose || "").slice(0, 200);
     return {
@@ -383,7 +392,7 @@ function buildDay(date, bookings) {
       ].join("\n")
     };
   });
-  return { start: dayStart, end: new Date(dayStart.getTime() + DAY_MS), reservations: reservations };
+  return { start: dayStart, end: new Date(dayStart.getTime() + DAY_MS), reservations: reservations, skipped: skipped };
 }
 
 // 그날 이 스크립트가 관리하는 일정만 예약 목록과 똑같이 맞춥니다. 직접 넣은 일정은 그대로 둡니다.
@@ -433,6 +442,7 @@ function syncDay(calendar, day, replaceLegacy) {
     if (changed) updated++;
   });
 
+  day.skipped.forEach(function (id) { delete kept[id]; });
   Object.keys(kept).forEach(function (id) {
     kept[id].deleteEvent();
     deleted++;
