@@ -88,6 +88,7 @@ export const groupedRanges = (slots: Iterable<number>): string => {
 /**
  * 학교 Google 계정의 이름은 "김민수[ 학부재학 / 컴퓨터학과 ]" 꼴이라 대괄호 앞의 이름만 쓴다.
  * 맨 앞에 보이지 않는 문자(U+200D 등)가 붙어 와서, 가릴 때 첫 글자로 세지 않게 지운다.
+ * 40자에서 자른 자리가 공백이면 끝 단어가 빈 글자가 되므로 자른 뒤 다시 다듬는다.
  * 보안 규칙의 tokenName이 똑같이 계산해 비교하므로 함께 바꾼다.
  */
 export const personName = (displayName: string): string =>
@@ -95,7 +96,8 @@ export const personName = (displayName: string): string =>
     .replace(/\[.*$/s, "")
     .replace(/\p{Cf}/gu, "")
     .trim()
-    .slice(0, 40);
+    .slice(0, 40)
+    .trimEnd();
 
 /** 예약자 이름. Google 이름이 비어 있으면 이메일 앞부분을 쓴다. */
 export const accountName = (displayName: string | null, email: string): string =>

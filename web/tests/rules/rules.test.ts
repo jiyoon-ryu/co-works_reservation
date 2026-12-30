@@ -371,6 +371,7 @@ describe("예약자 이름", () => {
     "\u3000김민수\u00A0",
     "가".repeat(45),
     "A".repeat(45),
+    "Christopher Alexander Maximilian Thomas Smith",
   ])("앱이 계산한 이름과 가린 이름으로 예약된다: %s", async (raw) => {
     const name = accountName(schoolName(raw), "minsu@korea.ac.kr");
     await assertSucceeds(bookAs(schoolName(raw), { name, maskedName: maskName(name) }));

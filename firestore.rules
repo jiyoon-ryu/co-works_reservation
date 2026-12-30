@@ -128,7 +128,7 @@ service cloud.firestore {
     function tokenName() {
       let n = request.auth.token.get('name', '').replace('(?s)\\[.*', '').replace('\\p{Cf}', '')
         .replace('^[\\t\\n\\v\\f\\r\\p{Z}]+|[\\t\\n\\v\\f\\r\\p{Z}]+$', '');
-      return n == '' ? myEmail().split('@')[0] : (n.size() <= 40 ? n : n[0:40]);
+      return n == '' ? myEmail().split('@')[0] : (n.size() <= 40 ? n : n[0:40].replace('[\\t\\n\\v\\f\\r\\p{Z}]+$', ''));
     }
     // 가린 이름은 time.ts의 maskName과 같아야 한다. n은 실명, m은 가린 이름이다.
     function maskOk(n, m) {
