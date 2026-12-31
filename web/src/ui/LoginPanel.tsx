@@ -9,20 +9,14 @@ const popupClosed = (e: unknown): boolean =>
   e instanceof FirebaseError &&
   (e.code === "auth/popup-closed-by-user" || e.code === "auth/cancelled-popup-request");
 
-type Props = {
-  /** Google 창을 열기 직전에 부른다. 로그인하면 화면이 새로 그려지므로 고른 시간을 주소에 남길 때 쓴다. */
-  readonly onStart?: () => void;
-};
-
 /** 로그인 버튼과 로그인 오류 안내. 로그인 화면과 예약하려는 자리에서 함께 쓴다. */
-export const LoginPanel = ({ onStart }: Props) => {
+export const LoginPanel = () => {
   const { session, signIn, signInForDev } = useSession();
   const [error, setError] = useState<string | null>(null);
   const rejected = session.kind === "signedOut" ? session.rejectedEmail : null;
 
   const google = async () => {
     setError(null);
-    onStart?.();
     try {
       await signIn();
     } catch (e) {
@@ -37,7 +31,6 @@ export const LoginPanel = ({ onStart }: Props) => {
 
   const dev = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    onStart?.();
     const form = new FormData(e.currentTarget);
     const text = (key: string): string => {
       const v = form.get(key);

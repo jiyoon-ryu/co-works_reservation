@@ -7,7 +7,6 @@ import {
   blockMessage,
   growBlock,
   rangeFromHash,
-  selectionPath,
   type Selection,
   blockOf,
   stepEnd,
@@ -149,8 +148,10 @@ export const DesktopHome = () => {
         note={note && blockMessage(note)}
         canGrow={grow === null}
         onStep={onStep}
-        onClear={onClear}
-        onStart={() => void navigate(selectionPath(sel), { replace: true })}
+        onClear={() => {
+          onClear();
+          void navigate("/", { replace: true });
+        }}
       />
     ) : info ? (
       <GuestInfoPanel b={info} onClose={() => setPanel({ kind: "idle" })} />

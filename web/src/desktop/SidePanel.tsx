@@ -1,6 +1,7 @@
-import { Link } from "react-router";
+import { useEffect } from "react";
+import { Link, useNavigate } from "react-router";
 import { type Booking, byTime, isPastBooking } from "../domain/day";
-import type { Selection } from "../domain/selection";
+import { type Selection, selectionPath } from "../domain/selection";
 import { type Clock, dateLabel, durationLabel, rangeLabel } from "../domain/time";
 import type { Loadable } from "../hooks/useWatch";
 import { emailEnabled } from "../lib/notify";
@@ -54,46 +55,52 @@ export const DonePanel = ({
   </div>
 );
 
-/** 로그인하지 않은 사람이 시간을 골랐을 때. 로그인하면 같은 시간이 잡힌 예약 양식이 열린다. */
+/**
+ * 로그인하지 않은 사람이 시간을 골랐을 때. 고른 시간을 주소에 남겨, 로그인하거나 다른 브라우저로 열어도
+ * 같은 시간이 잡힌 예약 양식이 열린다.
+ */
 export const LoginToBookPanel = ({
   sel,
   note,
   canGrow,
   onStep,
   onClear,
-  onStart,
 }: {
   readonly sel: Selection;
   readonly note: string | null;
   readonly canGrow: boolean;
   readonly onStep: (delta: 1 | -1) => void;
   readonly onClear: () => void;
-  readonly onStart: () => void;
-}) => (
-  <div className="stack">
-    <div>
-      <h2 className="p-title">
-        {dateLabel(sel.date)}
-        <br />
-        {rangeLabel(sel.start, sel.end)}
-      </h2>
-      <p className="p-sub">로그인하면 이 시간으로 예약할 수 있어요.</p>
+}) => {
+  const navigate = useNavigate();
+  const path = selectionPath(sel);
+  useEffect(() => void navigate(path, { replace: true }), [navigate, path]);
+  return (
+    <div className="stack">
+      <div>
+        <h2 className="p-title">
+          {dateLabel(sel.date)}
+          <br />
+          {rangeLabel(sel.start, sel.end)}
+        </h2>
+        <p className="p-sub">로그인하면 이 시간으로 예약할 수 있어요.</p>
+      </div>
+      <div className="field">
+        <span className="label">이용 시간</span>
+        <Stepper slots={sel.end - sel.start} canGrow={canGrow} onStep={onStep} />
+        {note && (
+          <p className="hint" role="status">
+            {note}
+          </p>
+        )}
+      </div>
+      <LoginPanel />
+      <button type="button" className="btn btn-ghost btn-block" onClick={onClear}>
+        선택 해제
+      </button>
     </div>
-    <div className="field">
-      <span className="label">이용 시간</span>
-      <Stepper slots={sel.end - sel.start} canGrow={canGrow} onStep={onStep} />
-      {note && (
-        <p className="hint" role="status">
-          {note}
-        </p>
-      )}
-    </div>
-    <LoginPanel onStart={onStart} />
-    <button type="button" className="btn btn-ghost btn-block" onClick={onClear}>
-      선택 해제
-    </button>
-  </div>
-);
+  );
+};
 
 export const GuestInfoPanel = ({
   b,
