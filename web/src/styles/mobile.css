@@ -3,6 +3,7 @@
   --sb: 0px;
   --hb: 0px;
   --strip: 86px;
+  /* OS별 색은 :root의 --bg로 정한다. 끝을 넘겨 당길 때 드러나는 페이지 배경도 같은 색이 된다. */
   --m-bg: var(--bg);
   --m-surface: var(--surface);
 }
@@ -83,6 +84,10 @@
 .tabbar .ind {
   display: grid;
   place-items: center;
+}
+/* 하루 화면은 헤더, 주간 스트립, 안내가 따로 고정돼 있어 끝을 넘겨 당기면 어긋날 수 있다. 당겨지지 않게 한다. */
+html:has(.wstrip) {
+  overscroll-behavior-y: none;
 }
 .wstrip {
   display: grid;

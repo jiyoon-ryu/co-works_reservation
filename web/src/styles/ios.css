@@ -1,6 +1,8 @@
 /* ---------- mobile: iOS 27 (Liquid Glass) ---------- */
+:root:has(#app.os-ios) {
+  --bg: #f2f2f7;
+}
 #app.os-ios {
-  --m-bg: #f2f2f7;
   --m-surface: #fff;
   --m-slot: #fff;
   --m-sel: rgba(118, 118, 128, 0.12);
@@ -19,8 +21,10 @@
   letter-spacing: -0.01em;
 }
 @media (prefers-color-scheme: dark) {
+  :root:has(#app.os-ios) {
+    --bg: #000;
+  }
   #app.os-ios {
-    --m-bg: #000;
     --m-surface: #1c1c1e;
     --m-slot: #1c1c1e;
     --m-sel: rgba(118, 118, 128, 0.28);
