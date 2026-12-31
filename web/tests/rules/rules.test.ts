@@ -442,6 +442,49 @@ describe("예약 만들기", () => {
     await assertFails(book(ku("minsu"), "minsu", "b1", at(91)));
     await assertFails(book(ku("minsu"), "minsu", "b2", at(365 * 5)));
   });
+
+  test("제한이 생기기 전에 잡은 먼 날짜의 예약도 가운데를 취소해 나눌 수 있다", async () => {
+    const far = { date: kstDate(120), start: 20, end: 24 };
+    await env.withSecurityRulesDisabled((ctx) => book(ctx.firestore(), "minsu", "far", far));
+    await assertSucceeds(splitAfterFirst(ku("minsu"), "minsu", "far", far, [20, -1, 22, 23]));
+  });
+
+  test("먼 날짜에 가진 칸을 빌미로 시간을 늘리거나 남의 칸을 넘겨받을 수 없다", async () => {
+    const far = { date: kstDate(120), start: 20, end: 22 };
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await book(ctx.firestore(), "minsu", "far", far);
+      await book(ctx.firestore(), "jiho", "other", { ...far, start: 30, end: 32 });
+    });
+    const db = ku("minsu");
+    // 가진 칸에서 시작해 뒤로 늘린 예약
+    const wider = db.batch();
+    wider.delete(db.doc("bookings/far"));
+    wider.delete(db.doc("bookingDetails/far"));
+    wider.set(db.doc("bookings/wide"), bookingDoc({ ...far, end: 24 }, "minsu"));
+    wider.set(db.doc("bookingDetails/wide"), detailsDoc("minsu"));
+    for (const s of [20, 21]) {
+      wider.update(db.doc(`slots/${slotKey(far.date, s)}`), { bookingId: "wide" });
+    }
+    for (const [k, s] of [22, 23].entries()) {
+      wider.set(db.doc(`slots/${slotKey(far.date, s)}`), {
+        bookingId: "wide",
+        uid: "minsu",
+        date: far.date,
+        slot: s,
+        q: 2 + k,
+      });
+    }
+    wider.update(db.doc(claimKey("minsu", far.date)), { held: heldList([20, 21, 22, 23]) });
+    await assertFails(wider.commit());
+    // 완전히 새 시간
+    await assertFails(
+      book(db, "minsu", "fresh", { ...far, start: 40, end: 42 }, { prior: [20, 21] }),
+    );
+    // 남의 칸 위
+    await assertFails(
+      book(db, "minsu", "theirs", { ...far, start: 30, end: 32 }, { prior: [20, 21] }),
+    );
+  });
 });
 
 describe("예약자 이름", () => {
