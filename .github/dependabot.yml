@@ -1,0 +1,11 @@
+# GitHub Actions 버전을 매주 확인해 PR로 올린다.
+# web/의 패키지는 Dependabot이 아직 Bun 1.4 lockfile(v2)을 읽지 못해 dependency-audit 워크플로가 대신 검사한다.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
