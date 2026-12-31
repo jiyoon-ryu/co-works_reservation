@@ -36,7 +36,7 @@ export const ReservationsPage = () => {
   const [query, setQuery] = useState("");
   const [cancelling, setCancelling] = useState<Booking | null>(null);
   const [editingId, setEditingId] = useState<BookingDetails | null>(null);
-  const allLoaded = useBookingsBetween("0000-01-01", "9999-12-31");
+  const allLoaded = useBookingsBetween("0000-01-01", "9999-12-31", true);
   const all = dataOr(allLoaded, []);
   const detailsLoaded = useWatch("details", watchAllDetails);
   const details = new Map(

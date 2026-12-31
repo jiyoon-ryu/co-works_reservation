@@ -10,7 +10,7 @@ import { DesktopMy } from "./desktop/MyPage";
 import { DesktopShell } from "./desktop/Shell";
 import { detectOs, inKakaoTalk, useClock, useLayout } from "./hooks/env";
 import { MobileDay } from "./mobile/DayPage";
-import { MobileHome } from "./mobile/HomePage";
+import { MobileGuestHome, MobileHome } from "./mobile/HomePage";
 import { MobileAdminNotice, MobileDone, MobileMy, MobileMyDetail } from "./mobile/pages";
 import { DesktopBoot, MobileBoot } from "./ui/BootSkeleton";
 import { ConnectionBanner } from "./ui/ConnectionBanner";
@@ -46,7 +46,26 @@ const MobileRoutes = () => (
   </Routes>
 );
 
-/** 카카오톡 안에서는 로그인할 수 없으므로, 로그인 화면 대신 하루 예약 현황을 보여 준다. */
+/** 로그인하지 않아도 예약 현황은 볼 수 있다. 나머지 주소에서는 그 자리에서 로그인하고 이어 간다. */
+const DesktopGuestRoutes = () => (
+  <Routes>
+    <Route element={<DesktopShell />}>
+      <Route index element={<DesktopHome />} />
+      <Route path="day/:date" element={<DesktopHome />} />
+    </Route>
+    <Route path="*" element={<LoginPage />} />
+  </Routes>
+);
+
+const MobileGuestRoutes = () => (
+  <Routes>
+    <Route index element={<MobileGuestHome />} />
+    <Route path="day/:date" element={<MobileDay />} />
+    <Route path="*" element={<LoginPage />} />
+  </Routes>
+);
+
+/** 카카오톡 안에서는 로그인할 수 없으므로, 로그인 화면으로 가는 길 없이 하루 예약 현황만 보여 준다. */
 const KakaoGuestRoutes = () => {
   const { today } = useClock();
   return (
@@ -78,9 +97,15 @@ export const App = () => {
           <KakaoGuestRoutes />
           <ConnectionBanner />
         </div>
+      ) : layout === "desktop" ? (
+        <div id="app">
+          <DesktopGuestRoutes />
+          <ConnectionBanner />
+        </div>
       ) : (
-        <div id="app" className={layout === "mobile" ? mobileClass : undefined}>
-          <LoginPage />
+        <div id="app" className={mobileClass}>
+          <MobileGuestRoutes />
+          <ConnectionBanner />
         </div>
       );
     case "signedIn":

@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { useLocation, useParams } from "react-router";
-import { useSignedIn } from "../auth/session";
+import { useLocation, useNavigate, useParams } from "react-router";
+import { useSession } from "../auth/session";
 import { type Booking, dayContext } from "../domain/day";
 import {
   type Block,
+  blockMessage,
   growBlock,
   rangeFromHash,
   type Selection,
@@ -28,7 +29,15 @@ import { HeatLegend, MonthCalendar } from "../ui/MonthCalendar";
 import { useToast } from "../ui/overlays";
 import { LoadError } from "../ui/Skeleton";
 import { BookingForm } from "./BookingForm";
-import { BookingInfoPanel, type Done, DonePanel, IdlePanel } from "./SidePanel";
+import {
+  BookingInfoPanel,
+  type Done,
+  DonePanel,
+  GuestIdlePanel,
+  GuestInfoPanel,
+  IdlePanel,
+  LoginToBookPanel,
+} from "./SidePanel";
 import { useCellDrag } from "./useCellDrag";
 import { WeekGrid } from "./WeekGrid";
 
@@ -45,9 +54,15 @@ const weekTitle = (ws: string): string => {
     : `${a.getMonth() + 1}월 ${a.getDate()}일 – ${b.getMonth() + 1}월 ${b.getDate()}일`;
 };
 
-/** 카카오톡에서 고른 시간은 /day/날짜#시작-끝 주소로 넘어온다. 그 날짜를 열고 시간을 한 번 골라 둔다. */
+/**
+ * 로그인하기 전이나 카카오톡에서 고른 시간은 /day/날짜#시작-끝 주소로 넘어온다. 그 날짜를 열고 시간을 한 번 골라 둔다.
+ * 로그인하지 않은 사람에게는 찬 시간만 보여 주고, 예약할 때 로그인하게 한다.
+ */
 export const DesktopHome = () => {
-  const { me } = useSignedIn();
+  const { session } = useSession();
+  const me = session.kind === "signedIn" ? session.me : null;
+  const uid = me?.uid ?? null;
+  const navigate = useNavigate();
   const { date: linked = "" } = useParams();
   const linkedRange = rangeFromHash(useLocation().hash);
   const clock = useClock();
@@ -58,13 +73,13 @@ export const DesktopHome = () => {
   const [sel, setSel] = useState<Selection | null>(null);
   const [block, setBlock] = useState<Block | null>(null);
   const [panel, setPanel] = useState<Panel>({ kind: "idle" });
-  const visible = useVisibleBookings(month, focus);
+  const visible = useVisibleBookings(month, focus, me !== null);
   const bookings = dataOr(visible, []);
-  const mine = useMyBookings(me.uid);
+  const mine = useMyBookings(uid);
 
   const ws = weekStart(focus);
   const days = Array.from({ length: 7 }, (_, i) => addDays(ws, i));
-  const ctxFor = (date: string) => dayContext(bookings, date, me.uid, clock);
+  const ctxFor = (date: string) => dayContext(bookings, date, uid, clock);
   if (visible.kind === "ready" && isDateKey(linked) && linkedRange && !linkUsed) {
     setLinkUsed(true);
     if (blockOf(ctxFor(linked), linkedRange.start, linkedRange.end) === null)
@@ -94,39 +109,63 @@ export const DesktopHome = () => {
   };
 
   const info = panel.kind === "info" ? bookings.find((b) => b.id === panel.id) : undefined;
-  const panelBody = sel ? (
-    <BookingForm
-      sel={sel}
-      block={block}
-      usedToday={ctxFor(sel.date).myUsedSlots}
-      growBlock={growBlock(ctxFor(sel.date), sel)}
-      onStep={(d) => {
-        const step = stepEnd(ctxFor(sel.date), sel, d);
-        setSel(step.selection);
-        setBlock(step.block);
-      }}
-      onClear={() => {
-        setSel(null);
-        setBlock(null);
-      }}
-      onBooked={(id, purpose) => {
-        setPanel({ kind: "done", done: { id, purpose, ...sel } });
-        setSel(null);
-        setBlock(null);
-      }}
-      onFail={toast}
-    />
-  ) : panel.kind === "done" ? (
-    <DonePanel done={panel.done} email={me.email} onClose={() => setPanel({ kind: "idle" })} />
-  ) : info ? (
-    <BookingInfoPanel
-      b={info}
-      mine={info.uid === me.uid}
-      onClose={() => setPanel({ kind: "idle" })}
-    />
-  ) : (
-    <IdlePanel mine={mine} clock={clock} />
-  );
+  const onStep = (d: 1 | -1) => {
+    if (!sel) return;
+    const step = stepEnd(ctxFor(sel.date), sel, d);
+    setSel(step.selection);
+    setBlock(step.block);
+  };
+  const onClear = () => {
+    setSel(null);
+    setBlock(null);
+  };
+  const memberPanel = (email: string) =>
+    sel ? (
+      <BookingForm
+        sel={sel}
+        block={block}
+        usedToday={ctxFor(sel.date).myUsedSlots}
+        growBlock={growBlock(ctxFor(sel.date), sel)}
+        onStep={onStep}
+        onClear={onClear}
+        onBooked={(id, purpose) => {
+          setPanel({ kind: "done", done: { id, purpose, ...sel } });
+          setSel(null);
+          setBlock(null);
+        }}
+        onFail={toast}
+      />
+    ) : panel.kind === "done" ? (
+      <DonePanel done={panel.done} email={email} onClose={() => setPanel({ kind: "idle" })} />
+    ) : info ? (
+      <BookingInfoPanel
+        b={info}
+        mine={info.uid === uid}
+        onClose={() => setPanel({ kind: "idle" })}
+      />
+    ) : (
+      <IdlePanel mine={mine} clock={clock} />
+    );
+
+  const grow = sel ? growBlock(ctxFor(sel.date), sel) : null;
+  const note = block ?? grow;
+  const guestPanel = () =>
+    sel ? (
+      <LoginToBookPanel
+        sel={sel}
+        note={note && blockMessage(note)}
+        canGrow={grow === null}
+        onStep={onStep}
+        onClear={() => {
+          onClear();
+          void navigate("/", { replace: true });
+        }}
+      />
+    ) : info ? (
+      <GuestInfoPanel b={info} onClose={() => setPanel({ kind: "idle" })} />
+    ) : (
+      <GuestIdlePanel />
+    );
 
   return (
     <div className="d-home">
@@ -135,8 +174,8 @@ export const DesktopHome = () => {
           <MonthCalendar
             month={month}
             today={clock.today}
-            bookings={bookings}
-            loading={visible.kind !== "ready"}
+            bookings={me && bookings}
+            loading={me !== null && visible.kind !== "ready"}
             weekOf={focus}
             onMonth={(d) => setMonth(addMonths(month, d))}
             onPick={(date) => {
@@ -144,9 +183,11 @@ export const DesktopHome = () => {
               setPanel({ kind: "idle" });
             }}
           />
-          <div style={{ marginTop: 10 }}>
-            <HeatLegend />
-          </div>
+          {me && (
+            <div style={{ marginTop: 10 }}>
+              <HeatLegend />
+            </div>
+          )}
         </section>
         <section>
           <div className="side-title">이용 규칙</div>
@@ -190,8 +231,12 @@ export const DesktopHome = () => {
             <i style={{ background: "var(--h2)" }} />
             예약됨
             <span className="gap" />
-            <i style={{ background: "var(--accent-wash-2)" }} />내 예약
-            <span className="gap" />
+            {me && (
+              <>
+                <i style={{ background: "var(--accent-wash-2)" }} />내 예약
+                <span className="gap" />
+              </>
+            )}
             <i style={{ background: "var(--primary)" }} />
             선택
           </div>
@@ -202,7 +247,7 @@ export const DesktopHome = () => {
         <WeekGrid
           days={days}
           bookings={bookings}
-          uid={me.uid}
+          uid={uid}
           clock={clock}
           sel={sel}
           activeId={info?.id ?? null}
@@ -213,7 +258,7 @@ export const DesktopHome = () => {
         />
       </section>
       <aside className="d-panel" aria-live="polite">
-        {panelBody}
+        {me ? memberPanel(me.email) : guestPanel()}
       </aside>
     </div>
   );
