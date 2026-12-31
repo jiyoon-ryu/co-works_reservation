@@ -2,6 +2,7 @@
 #app.m {
   --sb: 0px;
   --hb: 0px;
+  --strip: 86px;
   --m-bg: var(--bg);
   --m-surface: var(--surface);
 }
@@ -87,6 +88,7 @@
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 4px;
+  height: var(--strip);
   padding: 4px 12px 10px;
   position: sticky;
   top: calc(env(safe-area-inset-top, 0px) + var(--nav));
@@ -140,9 +142,16 @@
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-  padding: 12px 16px 4px;
+  padding: 2px 16px 8px;
+  position: sticky;
+  top: calc(env(safe-area-inset-top, 0px) + var(--nav) + var(--strip));
+  z-index: 4;
+  background: var(--m-bg);
   font-size: 13px;
   color: var(--muted);
+}
+.daymeta > :last-child {
+  flex: none;
 }
 .dlist {
   display: grid;
@@ -155,7 +164,8 @@
 .dlist .wg-time {
   font-size: 12px;
   transform: translateY(-8px);
-  scroll-margin-top: 150px;
+  /* 헤더, 주간 스트립, 한 줄 안내(30px)까지 고정된 높이 */
+  scroll-margin-top: calc(env(safe-area-inset-top, 0px) + var(--nav) + var(--strip) + 30px);
 }
 .dlist .wg-time.half {
   font-size: 11px;
