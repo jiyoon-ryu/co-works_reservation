@@ -111,6 +111,14 @@
 .d-panel .next-card {
   margin: 0 -12px;
 }
+/* 패널의 큰 제목은 하나뿐이라, 다음 예약 문장은 아래 목록 행과 같은 크기로 둔다. */
+.d-panel .next-card .headline {
+  font-size: 17px;
+  margin-bottom: 0;
+}
+.d-panel .next-card .meta {
+  font-size: 14px;
+}
 .next-card:hover {
   background: var(--surface-2);
 }
