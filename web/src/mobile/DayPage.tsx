@@ -15,6 +15,7 @@ import {
   blockOf,
   growBlock,
   rangeFromHash,
+  selectionPath,
   type Selection,
   stepEnd,
   tapSlot,
@@ -31,10 +32,11 @@ import {
   toDate,
   weekStart,
 } from "../domain/time";
-import { outsideKakaoTalk, useClock } from "../hooks/env";
+import { inKakaoTalk, outsideKakaoTalk, useClock } from "../hooks/env";
 import { useWeekBookings } from "../hooks/useBookings";
 import { dataOr } from "../hooks/useWatch";
 import { Icon } from "../ui/Icon";
+import { LoginPanel } from "../ui/LoginPanel";
 import { Sheet, useToast } from "../ui/overlays";
 import { Stepper, Summary } from "../ui/parts";
 import { Bone, LoadError } from "../ui/Skeleton";
@@ -45,7 +47,7 @@ import { DayTimeline } from "./DayTimeline";
 /** 미리 골라 둘 시간. end가 null이면 start를 한 번 누른 것처럼 잡는다. */
 type Preset = { readonly start: number; readonly end: number | null };
 
-/** 홈의 빈 시간 칩은 state로, 카카오톡에서 넘어온 주소는 hash로 고른 시간을 넘긴다. */
+/** 홈의 빈 시간 칩은 state로, 로그인하거나 카카오톡에서 넘어온 주소는 hash로 고른 시간을 넘긴다. */
 const readPreset = (state: unknown, hash: string): Preset | null => {
   const range = rangeFromHash(hash);
   if (range) return range;
@@ -70,12 +72,14 @@ export const MobileDay = () => {
 
 /**
  * preset은 예약 현황을 받은 뒤 한 번 골라 둔다.
- * 로그인하지 않은 사람(카카오톡 안)에게는 찬 시간만 보여 주고, 예약은 기본 브라우저로 넘긴다.
+ * 로그인하지 않은 사람에게는 찬 시간만 보여 주고, 예약할 때 로그인하게 한다.
+ * 카카오톡 안에서는 로그인할 수 없으므로 기본 브라우저로 넘긴다.
  */
 const DayView = ({ date, preset }: { readonly date: string; readonly preset: Preset | null }) => {
   const { session } = useSession();
   const uid = session.kind === "signedIn" ? session.me.uid : null;
   const guest = uid === null;
+  const kakaoGuest = guest && inKakaoTalk();
   const clock = useClock();
   const toast = useToast();
   const navigate = useNavigate();
@@ -85,7 +89,10 @@ const DayView = ({ date, preset }: { readonly date: string; readonly preset: Pre
   const ready = week.kind === "ready";
   const [sel, setSel] = useState<Selection | null>(null);
   const [sheet, setSheet] = useState<
-    { readonly kind: "book" } | { readonly kind: "info"; readonly b: Booking } | null
+    | { readonly kind: "book" }
+    | { readonly kind: "login" }
+    | { readonly kind: "info"; readonly b: Booking }
+    | null
   >(null);
   const ctx = dayContext(bookings, date, uid, clock);
   const [presetUsed, setPresetUsed] = useState(false);
@@ -121,7 +128,7 @@ const DayView = ({ date, preset }: { readonly date: string; readonly preset: Pre
         <Stepper slots={n} canGrow={grow === null} onStep={(d) => apply(stepEnd(ctx, sel, d))} />
       </div>
       {grow && <p className="selbar-note">{blockMessage(grow)}</p>}
-      {guest && (
+      {kakaoGuest && (
         <p className="selbar-note">
           예약은 Safari나 Chrome에서 이어져요. 안 열리면 카카오톡 메뉴에서 '다른 브라우저로 열기'를
           눌러 주세요.
@@ -131,18 +138,20 @@ const DayView = ({ date, preset }: { readonly date: string; readonly preset: Pre
         <button type="button" className="btn btn-ghost btn-lg" onClick={() => setSel(null)}>
           해제
         </button>
-        {guest ? (
-          <a
-            className="btn btn-primary btn-lg grow"
-            href={outsideKakaoTalk(`/day/${date}#${sel.start}-${sel.end}`)}
-          >
+        {kakaoGuest ? (
+          <a className="btn btn-primary btn-lg grow" href={outsideKakaoTalk(selectionPath(sel))}>
             브라우저에서 예약하기
           </a>
         ) : (
           <button
             type="button"
             className="btn btn-primary btn-lg grow"
-            onClick={() => setSheet({ kind: "book" })}
+            onClick={() => {
+              if (!guest) return setSheet({ kind: "book" });
+              // 여기서 다른 브라우저로 열거나 로그인해도 고른 시간이 이어지게 주소에 남긴다.
+              void navigate(selectionPath(sel), { replace: true });
+              setSheet({ kind: "login" });
+            }}
           >
             {durationLabel(n)} 예약하기
           </button>
@@ -150,7 +159,7 @@ const DayView = ({ date, preset }: { readonly date: string; readonly preset: Pre
       </div>
     </div>
   ) : (
-    guest && (
+    kakaoGuest && (
       <div className="selbar">
         <div className="top">
           <div className="info">
@@ -166,10 +175,10 @@ const DayView = ({ date, preset }: { readonly date: string; readonly preset: Pre
   );
 
   return (
-    <MobileShell withBar={sel !== null || guest} bar={bar}>
+    <MobileShell withBar={sel !== null || kakaoGuest} bar={bar}>
       <SubTop
         title={dateLabel(date)}
-        back={guest ? undefined : "/"}
+        back={kakaoGuest ? undefined : "/"}
         backLabel="홈"
         right={
           <div className="ggroup">
@@ -240,6 +249,17 @@ const DayView = ({ date, preset }: { readonly date: string; readonly preset: Pre
           onClose={() => setSheet(null)}
           onBooked={(id, purpose) => void navigate("/done", { state: { id, purpose, ...sel } })}
         />
+      )}
+      {sheet?.kind === "login" && sel && (
+        <Sheet title="로그인하고 예약해 주세요" onClose={() => setSheet(null)}>
+          <Summary
+            rows={[
+              ["cal", dateLabel(sel.date)],
+              ["clock", rangeLabel(sel.start, sel.end), durationLabel(n)],
+            ]}
+          />
+          <LoginPanel />
+        </Sheet>
       )}
       {sheet?.kind === "info" && (
         <Sheet

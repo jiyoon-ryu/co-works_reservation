@@ -27,7 +27,8 @@ import type { CellDrag } from "./useCellDrag";
 type Props = {
   readonly days: readonly string[];
   readonly bookings: readonly Booking[];
-  readonly uid: string;
+  /** 로그인하지 않았으면 null. 이때 예약에는 이름과 목적이 없다. */
+  readonly uid: string | null;
   readonly clock: Clock;
   readonly sel: Selection | null;
   readonly activeId: string | null;
@@ -63,7 +64,7 @@ const tipFor = (b: Booking, el: Element): Tip => {
   };
 };
 
-const BookingTip = ({ tip, uid }: { readonly tip: Tip; readonly uid: string }) => {
+const BookingTip = ({ tip, uid }: { readonly tip: Tip; readonly uid: string | null }) => {
   const { b } = tip;
   return (
     <div
@@ -76,7 +77,7 @@ const BookingTip = ({ tip, uid }: { readonly tip: Tip; readonly uid: string }) =
         transform: tip.left ? "translateX(-100%)" : undefined,
       }}
     >
-      <b>{b.uid === uid ? "내 예약" : `${b.maskedName}님의 예약`}</b>
+      <b>{uid === null ? "예약된 시간" : b.uid === uid ? "내 예약" : `${b.maskedName}님의 예약`}</b>
       <span>
         {dateLabel(b.date)} {rangeLabel(b.start, b.end)}
       </span>
@@ -114,7 +115,7 @@ const BookingBlock = ({
       onPointerLeave={() => onTip(null)}
       onFocus={show}
       onBlur={() => onTip(null)}
-      aria-label={`${dateLabel(b.date)} ${rangeLabel(b.start, b.end)} ${who}, ${b.purpose}`}
+      aria-label={`${dateLabel(b.date)} ${rangeLabel(b.start, b.end)} ${who}${b.purpose && `, ${b.purpose}`}`}
     >
       {n < 2 ? (
         <span className="t one">
