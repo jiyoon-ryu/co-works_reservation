@@ -27,8 +27,6 @@ const FORCE_MAIL_LIMIT = 30;
 // 한 사람이 10분 동안 할 수 있는 캘린더 동기화 수. 동기화는 끝날 때까지 잠금을 쥐어 다른 사람의 메일까지 기다리게 합니다.
 // 메일 요청과 함께 세면 강제 취소 15건 만에 RATE_LIMIT가 차서 메일이 빠지므로 따로 셉니다.
 const SYNC_LIMIT = 15;
-// 오늘부터 며칠 뒤까지 예약할 수 있는지. firestore.rules의 withinHorizon, web/src/domain/time.ts의 HORIZON_DAYS와 함께 바꿉니다.
-const HORIZON_DAYS = 90;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const KOREA_OFFSET_MS = 9 * 60 * 60 * 1000;
 // 메일에 넣는 이름과 취소 사유의 최대 글자 수
@@ -325,11 +323,11 @@ function koreaDate(ms) {
   return new Date(ms + KOREA_OFFSET_MS).toISOString().slice(0, 10);
 }
 
-// 학생이 앱에서 예약을 바꿀 수 있는 날짜는 오늘부터 HORIZON_DAYS일 뒤까지입니다.
-// 관리자는 지난 예약이나 더 먼 날짜로 옮겨진 기존 예약도 강제 취소하므로 날짜를 가리지 않습니다.
+// 학생이 앱에서 바꿀 수 있는 예약은 오늘과 그 뒤의 것입니다. 90일 제한 전에 잡은 먼 날짜의 예약도 취소할 수 있어 위쪽은 막지 않습니다.
+// 먼 날짜를 마구 요청하는 것은 SYNC_LIMIT가, 옮기지 않은 날의 옛 일정 삭제는 LEGACY_MIGRATED_FROM이 막습니다.
+// 지난 예약은 관리자만 강제 취소하므로 지난 날짜는 관리자만 맞춥니다.
 function maySync(ctx, date) {
-  const now = Date.now();
-  if (date >= koreaDate(now) && date <= koreaDate(now + HORIZON_DAYS * DAY_MS)) return true;
+  if (date >= koreaDate(Date.now())) return true;
   // 본인의 admins 문서는 누구나 읽을 수 있고, 관리자가 아니면 문서가 없습니다.
   return readDoc(ctx.token, "admins/" + encodeURIComponent(ctx.user.email)) !== null;
 }
