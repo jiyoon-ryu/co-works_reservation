@@ -57,6 +57,12 @@ for (const [i, s] of samples.entries()) {
   });
   const held = Array.from({ length: 12 }, (_, q) => (s.start + q < s.end ? s.start + q : -1));
   batch.set(db.doc(`dayClaims/${p.uid}_${date}`), { uid: p.uid, date, held });
+  const taken = held.filter((x) => x >= 0);
+  batch.set(
+    db.doc(`publicDays/${date}`),
+    { date, taken: FieldValue.arrayUnion(...taken) },
+    { merge: true },
+  );
   for (let x = s.start; x < s.end; x++) {
     batch.set(db.doc(`slots/${date}_${String(x).padStart(2, "0")}`), {
       bookingId: id,

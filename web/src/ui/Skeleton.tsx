@@ -19,6 +19,8 @@ export const LoadingNote = ({ label }: { readonly label: string }) => (
   </span>
 );
 
+export const BOOT_LABEL = "코웍스를 여는 중이에요";
+
 export const LoadError = ({
   message,
   retry,
@@ -66,7 +68,7 @@ export const RowsSkeleton = ({
   </div>
 );
 
-/** 모바일 홈 맨 위의 NextBooking과 높이가 같아 불러온 뒤 달력이 밀리지 않는다. */
+/** 모바일 홈의 첫 카드 자리. 높이는 mobile.css에서 실제 카드와 함께 정한다. */
 export const NextSkeleton = ({ label }: { readonly label: string }) => (
   <div className="m-card sk-next" aria-busy="true">
     <LoadingNote label={label} />
@@ -79,11 +81,14 @@ export const NextSkeleton = ({ label }: { readonly label: string }) => (
 export const DetailSkeleton = () => (
   <div className="stack sk-detail" aria-busy="true">
     <LoadingNote label="예약 정보를 불러오는 중이에요" />
-    <Bone w="55%" h={22} />
     <div className="sk-lines">
+      <Bone w="38%" h={22} />
+      <Bone w="46%" h={22} />
+    </div>
+    <div className="sk-lines">
+      <Bone w="28%" h={14} />
       <Bone w="48%" h={14} />
-      <Bone w="62%" h={14} />
-      <Bone w="40%" h={14} />
+      <Bone w="52%" h={14} />
     </div>
     <div className="sk-chips">
       {[0, 1, 2, 3].map((i) => (

@@ -5,6 +5,7 @@ const DATE = "2026-12-04";
 /** 13:30(27칸)부터 예약 가능, 19:30–22:00(39~43칸)은 다른 예약. */
 const ctx = (myUsedSlots = 0): DayContext => ({
   isPast: (x) => x < 27,
+  tooFar: false,
   takenFrom: (x) => (x >= 39 && x < 44 ? 39 : null),
   myUsedSlots,
 });
@@ -44,6 +45,12 @@ describe("tapSlot", () => {
     const step = tapSlot(ctx(), null, DATE, 26);
     expect(step.selection).toBeNull();
     expect(step.block?.kind).toBe("past");
+  });
+
+  test("예약 기간보다 먼 날짜는 잡히지 않고 이유가 나온다", () => {
+    const step = tapSlot({ ...ctx(), tooFar: true }, null, DATE, 30);
+    expect(step.selection).toBeNull();
+    expect(step.block?.kind).toBe("tooFar");
   });
 
   test("하루 6시간을 이미 다 쓰면 새로 잡히지 않는다", () => {

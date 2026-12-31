@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useSignedIn } from "../auth/session";
 import { cancelSlots, MissingDetailsError, watchDetails } from "../data/bookings";
 import type { BookingDetails } from "../data/schemas";
+import { planCancel } from "../domain/cancelPlan";
 import { type Booking, isPastBooking } from "../domain/day";
 import {
   type Clock,
@@ -36,6 +37,7 @@ export const MyBookingDetail = ({ booking, clock }: Props) => {
 
   const slots = Array.from({ length: booking.end - booking.start }, (_, i) => booking.start + i);
   const kept = slots.filter((x) => !picked.has(x));
+  const tooManyPieces = planCancel(booking, picked).kind === "tooManyPieces";
   const toggle = (x: number) =>
     setPicked((p) => {
       const next = new Set(p);
@@ -62,15 +64,15 @@ export const MyBookingDetail = ({ booking, clock }: Props) => {
 
   return (
     <div className="stack">
-      <h2 className="p-title">{booking.purpose}</h2>
+      <h2 className="p-title">
+        {dateLabel(booking.date)}
+        <br />
+        {rangeLabel(booking.start, booking.end)}
+      </h2>
       <Summary
         rows={[
-          ["cal", dateLabel(booking.date)],
-          [
-            "clock",
-            rangeLabel(booking.start, booking.end),
-            durationLabel(booking.end - booking.start),
-          ],
+          ["clock", durationLabel(booking.end - booking.start)],
+          ["text", booking.purpose],
           ["user", me.name, studentId ?? undefined],
         ]}
       />
@@ -95,12 +97,16 @@ export const MyBookingDetail = ({ booking, clock }: Props) => {
                 </button>
               ))}
             </div>
-            <p className="hint">일부만 고르면 나머지 시간은 그대로 남아요.</p>
+            <p className="hint" role="status">
+              {tooManyPieces
+                ? "남는 시간이 너무 여러 조각으로 나뉘어요. 몇 칸씩 나눠서 취소해 주세요."
+                : "일부만 고르면 나머지 시간은 그대로 남아요."}
+            </p>
           </div>
           <button
             type="button"
             className="btn btn-danger-quiet btn-lg btn-block"
-            disabled={picked.size === 0}
+            disabled={picked.size === 0 || tooManyPieces}
             onClick={() => setConfirming(true)}
           >
             {picked.size ? `${durationLabel(picked.size)} 취소하기` : "취소할 시간을 골라 주세요"}

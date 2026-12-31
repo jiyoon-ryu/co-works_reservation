@@ -1,15 +1,7 @@
 import { useState } from "react";
-import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
+import { Navigate, useLocation, useNavigate, useParams } from "react-router";
 import { useSession } from "../auth/session";
-import {
-  type Booking,
-  bookedSlots,
-  dayContext,
-  freeSlotsLeft,
-  heatLevel,
-  onDate,
-} from "../domain/day";
-import { dayTone, holidayName } from "../domain/holidays";
+import { type Booking, dayContext, freeSlotsLeft, onDate } from "../domain/day";
 import {
   blockMessage,
   blockOf,
@@ -20,27 +12,19 @@ import {
   stepEnd,
   tapSlot,
 } from "../domain/selection";
-import {
-  addDays,
-  DOW,
-  dateLabel,
-  durationLabel,
-  isDateKey,
-  rangeLabel,
-  toDate,
-  weekStart,
-} from "../domain/time";
+import { dateLabel, durationLabel, HORIZON_MESSAGE, isDateKey, rangeLabel } from "../domain/time";
 import { inKakaoTalk, outsideKakaoTalk, useClock } from "../hooks/env";
 import { useWeekBookings } from "../hooks/useBookings";
 import { dataOr } from "../hooks/useWatch";
-import { Icon } from "../ui/Icon";
 import { LoginPanel } from "../ui/LoginPanel";
 import { Sheet, useToast } from "../ui/overlays";
 import { Stepper, Summary } from "../ui/parts";
 import { Bone, LoadError } from "../ui/Skeleton";
 import { BookSheet } from "./BookSheet";
 import { MobileShell, SubTop } from "./chrome";
+import { DayNav } from "./DayNav";
 import { DayTimeline } from "./DayTimeline";
+import { TAP_HINT, WeekStrip } from "./WeekStrip";
 
 /** 미리 골라 둘 시간. end가 null이면 start를 한 번 누른 것처럼 잡는다. */
 type Preset = { readonly start: number; readonly end: number | null };
@@ -81,7 +65,6 @@ const DayView = ({ date, preset }: { readonly date: string; readonly preset: Pre
   const clock = useClock();
   const toast = useToast();
   const navigate = useNavigate();
-  const ws = weekStart(date);
   const week = useWeekBookings(date, !guest);
   const bookings = dataOr(week, []);
   const ready = week.kind === "ready";
@@ -178,46 +161,18 @@ const DayView = ({ date, preset }: { readonly date: string; readonly preset: Pre
         title={dateLabel(date)}
         back={kakaoGuest ? undefined : "/"}
         backLabel="홈"
-        right={
-          <div className="ggroup">
-            <Link to={`/day/${addDays(date, -1)}`} aria-label="전날">
-              <Icon name="chevL" />
-            </Link>
-            <Link to={`/day/${addDays(date, 1)}`} aria-label="다음 날">
-              <Icon name="chevR" />
-            </Link>
-          </div>
-        }
+        right={<DayNav date={date} />}
       />
-      <div className="wstrip">
-        {Array.from({ length: 7 }, (_, i) => addDays(ws, i)).map((d) => (
-          <Link
-            key={d}
-            to={`/day/${d}`}
-            className={`${dayTone(d)} ${d === clock.today ? "today" : ""} ${d < clock.today ? "past" : ""}`}
-            aria-current={d === date ? "date" : undefined}
-            aria-label={`${dateLabel(d)}${holidayName(d) ? ` ${holidayName(d)}` : ""}`}
-          >
-            {DOW[toDate(d).getDay()]}
-            <b>{toDate(d).getDate()}</b>
-            {ready ? (
-              <i
-                className="bar"
-                style={{ background: `var(--h${heatLevel(bookedSlots(bookings, d))})` }}
-              />
-            ) : (
-              <i className="bar sk-fill" />
-            )}
-          </Link>
-        ))}
-      </div>
+      <WeekStrip date={date} today={clock.today} bookings={ready ? bookings : null} />
       <div className="daymeta">
         <span>
-          {presetMissed
-            ? "고른 시간은 지금 예약할 수 없어요. 다시 골라 주세요"
-            : sel
-              ? "다른 칸을 누르면 끝 시간이 바뀌어요"
-              : "시작할 칸을 누르면 1시간이 잡혀요"}
+          {ctx.tooFar
+            ? HORIZON_MESSAGE
+            : presetMissed
+              ? "고른 시간은 지금 예약할 수 없어요. 다시 골라 주세요"
+              : sel
+                ? "다른 칸을 누르면 끝 시간이 바뀌어요"
+                : TAP_HINT}
         </span>
         {ready ? (
           <span>남은 {durationLabel(freeSlotsLeft(bookings, date, clock))}</span>

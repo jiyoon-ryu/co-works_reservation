@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router";
 import { useSignedIn } from "../auth/session";
 import { byTime, isPastBooking, nextFreeStarts } from "../domain/day";
 import { addDays, addMonths, type Clock, monthStart, relativeDay, slotLabel } from "../domain/time";
-import { useClock } from "../hooks/env";
+import { detectOs, useClock } from "../hooks/env";
 import { useBookingsBetween, useMyBookings, useVisibleBookings } from "../hooks/useBookings";
 import { dataOr } from "../hooks/useWatch";
 import { Avatar } from "../ui/Avatar";
@@ -23,6 +23,8 @@ const FreeSuggestions = ({
   const last = addDays(clock.today, 2);
   const days = [clock.today, addDays(clock.today, 1), last];
   const soon = useBookingsBetween(clock.today, last, signedIn);
+  // 자리표시가 칩과 크기가 같아야 불러온 뒤 아래가 밀리지 않는다.
+  const android = detectOs() === "android";
   const starts = soon.kind === "ready" ? nextFreeStarts(soon.data, days, clock, 3) : [];
   return (
     <EmptyState
@@ -35,7 +37,8 @@ const FreeSuggestions = ({
       }
     >
       <div className="chips">
-        {soon.kind === "loading" && [0, 1, 2].map((i) => <Bone key={i} w={92} h={36} r={999} />)}
+        {soon.kind === "loading" &&
+          [0, 1, 2].map((i) => <Bone key={i} w={92} h={android ? 40 : 44} r={android ? 8 : 999} />)}
         {starts.map((s) => (
           <Link
             key={`${s.date}-${s.start}`}
@@ -69,6 +72,9 @@ export const MobileGuestHome = () => {
       />
       <div className="m-body">
         <FreeSuggestions clock={clock} signedIn={false} />
+        <Link className="btn btn-primary btn-lg btn-block" to={`/day/${clock.today}`}>
+          오늘 시간 보기
+        </Link>
         <section className="m-card">
           <MonthCalendar
             big
@@ -79,9 +85,6 @@ export const MobileGuestHome = () => {
             onPick={(date) => void navigate(`/day/${date}`)}
           />
         </section>
-        <Link className="btn btn-primary btn-lg btn-block" to={`/day/${clock.today}`}>
-          오늘 시간 보기
-        </Link>
       </div>
     </MobileShell>
   );
@@ -129,6 +132,9 @@ export const MobileHome = () => {
             <FreeSuggestions clock={clock} signedIn />
           )}
         </section>
+        <Link className="btn btn-primary btn-lg btn-block" to={`/day/${clock.today}`}>
+          오늘 시간 보기
+        </Link>
         <section className="m-card">
           <MonthCalendar
             big
@@ -146,9 +152,6 @@ export const MobileHome = () => {
         {visible.kind === "error" && (
           <LoadError message="예약 현황을 불러오지 못했어요." retry={visible.retry} />
         )}
-        <Link className="btn btn-primary btn-lg btn-block" to={`/day/${clock.today}`}>
-          오늘 시간 보기
-        </Link>
       </div>
     </MobileShell>
   );

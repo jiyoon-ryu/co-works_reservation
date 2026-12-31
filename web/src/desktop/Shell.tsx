@@ -3,6 +3,24 @@ import { roleLabel, useSession } from "../auth/session";
 import { Avatar } from "../ui/Avatar";
 import { Icon } from "../ui/Icon";
 
+export const MainNav = ({ staff = false }: { readonly staff?: boolean }) => (
+  <nav className="nav" aria-label="주 메뉴">
+    <NavLink to="/" end>
+      <Icon name="cal" />
+      예약하기
+    </NavLink>
+    <NavLink to="/my">
+      <Icon name="list" />내 예약
+    </NavLink>
+    {staff && (
+      <NavLink to="/admin">
+        <Icon name="shield" />
+        관리
+      </NavLink>
+    )}
+  </nav>
+);
+
 export const DesktopShell = () => {
   const { session, signOut } = useSession();
   const user = session.kind === "signedIn" ? session : null;
@@ -10,21 +28,7 @@ export const DesktopShell = () => {
     <div className="d-shell">
       <header className="topbar">
         <span className="brand">코웍스</span>
-        <nav className="nav" aria-label="주 메뉴">
-          <NavLink to="/" end>
-            <Icon name="cal" />
-            예약하기
-          </NavLink>
-          <NavLink to="/my">
-            <Icon name="list" />내 예약
-          </NavLink>
-          {user && user.role !== "user" && (
-            <NavLink to="/admin">
-              <Icon name="shield" />
-              관리
-            </NavLink>
-          )}
-        </nav>
+        <MainNav staff={user !== null && user.role !== "user"} />
         <div className="spacer" />
         {user ? (
           <div className="user">

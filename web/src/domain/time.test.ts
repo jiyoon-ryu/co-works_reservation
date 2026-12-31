@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { durationLabel, groupedRanges, maskName, personName, seoulClock } from "./time";
+import {
+  accountName,
+  durationLabel,
+  groupedRanges,
+  isBeyondHorizon,
+  maskName,
+  personName,
+  seoulClock,
+} from "./time";
 
 describe("seoulClock", () => {
   test("한국 시각 13:10이면 13:30 칸(27)부터 예약할 수 있다", () => {
@@ -11,6 +19,13 @@ describe("seoulClock", () => {
 
   test("UTC로는 전날이어도 한국 날짜를 쓴다", () => {
     expect(seoulClock(new Date("2026-12-03T16:00:00Z")).today).toBe("2026-12-04");
+  });
+});
+
+describe("isBeyondHorizon", () => {
+  test("해가 바뀌어도 90일 뒤 날짜까지는 되고 91일 뒤부터 막힌다", () => {
+    expect(isBeyondHorizon("2026-12-04", "2027-03-04")).toBe(false);
+    expect(isBeyondHorizon("2026-12-04", "2027-03-05")).toBe(true);
   });
 });
 
@@ -53,5 +68,22 @@ describe("표시 문구", () => {
         "김민수",
       ].map(personName),
     ).toEqual(["김민수", "KIM MINSU", "김민수"]);
+  });
+
+  test("40자에서 잘린 이름 끝에 공백을 남기지 않는다", () => {
+    const name = personName("Christopher Alexander Maximilian Thomas Smith");
+    expect(name).toBe("Christopher Alexander Maximilian Thomas");
+    expect(maskName(name)).toBe("C*** T***");
+  });
+
+  test("Google 이름이 없거나 소속만 있으면 이메일 앞부분을 이름으로 쓴다", () => {
+    expect(
+      [null, "", "\u200D[ 학부재학 / 컴퓨터학과 ]"].map((n) => accountName(n, "Minsu@korea.ac.kr")),
+    ).toEqual(["minsu", "minsu", "minsu"]);
+    expect(accountName("김민수", "minsu@korea.ac.kr")).toBe("김민수");
+  });
+
+  test("이모지로 시작하는 단어도 글자를 쪼개지 않고 가린다", () => {
+    expect(maskName("Kim 😀")).toBe("K*** 😀***");
   });
 });

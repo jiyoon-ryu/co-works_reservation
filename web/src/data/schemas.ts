@@ -13,11 +13,9 @@ export const bookingSchema = z.object({
   maskedName: z.string(),
   purpose: z.string(),
 });
-export const takenSlotSchema = z.object({
-  bookingId: z.string(),
-  uid: z.string(),
+export const publicDaySchema = z.object({
   date: dateKey,
-  slot: z.number().int().min(0).max(47),
+  taken: z.array(z.number().int().min(0).max(47)),
 });
 export const detailsSchema = z.object({
   uid: z.string(),
@@ -25,6 +23,8 @@ export const detailsSchema = z.object({
   email: z.string(),
   studentId: z.string(),
 });
+/** 강제 취소 기록에 옮겨 적는 값. 학번 형식이 어긋난 예약도 취소할 수 있게 이 둘만 본다. */
+export const contactSchema = detailsSchema.pick({ name: true, email: true });
 export const adminSchema = z.object({
   name: z.string(),
   grantedBy: z.string(),

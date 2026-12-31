@@ -1,7 +1,14 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type Booking, bookingAt } from "../domain/day";
 import type { Selection } from "../domain/selection";
-import { type Clock, durationLabel, isPastSlot, rangeLabel, slotLabel } from "../domain/time";
+import {
+  type Clock,
+  durationLabel,
+  isBeyondHorizon,
+  isPastSlot,
+  rangeLabel,
+  slotLabel,
+} from "../domain/time";
 
 type Props = {
   readonly date: string;
@@ -72,19 +79,7 @@ export const DayTimeline = ({
       </div>,
     );
   }
-  const skeletonEnd = placeholder ? 48 : 0;
-  const slotEnd = placeholder ? 0 : 48;
-  for (let x = from; x < skeletonEnd; x += 2) {
-    cells.push(
-      <div
-        key={`sk${x}`}
-        className={placeholder === "loading" ? "sk-fill wg-sk" : "wg-sk off"}
-        style={at(`${row(x)} / span 2`, 2)}
-        aria-hidden="true"
-      />,
-    );
-  }
-  for (let x = from; x < slotEnd;) {
+  for (let x = from; x < 48;) {
     const b = bookingAt(day, x);
     if (b) {
       const mine = b.uid === uid;
@@ -107,7 +102,17 @@ export const DayTimeline = ({
       continue;
     }
     const tapX = x;
-    if (sel && sel.date === date && x >= sel.start && x < sel.end) {
+    const closed = isBeyondHorizon(clock.today, date) || isPastSlot(clock, date, x);
+    if (placeholder && !closed) {
+      cells.push(
+        <div
+          key={`sk${x}`}
+          className={`wg-sk ${placeholder === "loading" ? "sk-fill" : "off"} ${x % 2 ? "half" : ""}`}
+          style={at(row(x), 2)}
+          aria-hidden="true"
+        />,
+      );
+    } else if (!placeholder && sel && sel.date === date && x >= sel.start && x < sel.end) {
       const first = x === sel.start;
       cells.push(
         <button
@@ -126,7 +131,7 @@ export const DayTimeline = ({
           )}
         </button>,
       );
-    } else if (isPastSlot(clock, date, x)) {
+    } else if (closed) {
       cells.push(
         <div key={`p${x}`} className="dslot slot-past" style={at(row(x), 2)} aria-hidden="true" />,
       );

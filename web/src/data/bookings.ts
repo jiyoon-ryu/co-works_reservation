@@ -1,4 +1,6 @@
 import {
+  arrayRemove,
+  arrayUnion,
   collection,
   doc,
   type FirestoreError,
@@ -15,20 +17,21 @@ import {
   writeBatch,
 } from "firebase/firestore";
 import { planCancel } from "../domain/cancelPlan";
-import { bookingsFromSlots, isPastBooking } from "../domain/day";
-import { MAX_SLOTS, maskName, seoulClock, SLOTS_PER_DAY } from "../domain/time";
+import { bookingsFromTaken, isPastBooking } from "../domain/day";
+import { accountName, MAX_SLOTS, maskName, seoulClock } from "../domain/time";
 import { listenDoc, listenQuery } from "./listen";
-import { db } from "../lib/firebase";
+import { auth, db } from "../lib/firebase";
 import {
   type Booking,
   type BookingDetails,
   bookingSchema,
   claimSchema,
+  contactSchema,
   detailsSchema,
   parseDoc,
   parseDocs,
   profileSchema,
-  takenSlotSchema,
+  publicDaySchema,
 } from "./schemas";
 
 export type Me = { readonly uid: string; readonly email: string; readonly name: string };
@@ -58,6 +61,12 @@ export class MissingDetailsError extends Error {
     super(`booking ${bookingId} has no details`);
   }
 }
+export class TooManyPiecesError extends Error {
+  override readonly name = "TooManyPiecesError";
+  constructor() {
+    super("cancel leaves too many pieces for one request");
+  }
+}
 
 const slotRef = (date: string, s: number) =>
   doc(db, "slots", `${date}_${String(s).padStart(2, "0")}`);
@@ -82,6 +91,19 @@ const releaseClaims = async (
   batch.update(ref, { held: held.map((s) => (freed.includes(s) ? FREE : s)) });
 };
 
+// 로그인하지 않은 사람이 보는 날짜별 찬 칸. 같은 날 예약이 동시에 들어와도 서로 덮어쓰지 않게 바뀐 칸만 더하고 뺀다.
+const publicDayRef = (date: string) => doc(db, "publicDays", date);
+
+const releasePublic = async (
+  batch: WriteBatch,
+  date: string,
+  freed: readonly number[],
+): Promise<void> => {
+  // 공개 요약이 생기기 전에 만든 예약도 취소할 수 있게, 문서가 없으면 건너뛴다.
+  if (!(await getDoc(publicDayRef(date))).exists()) return;
+  batch.update(publicDayRef(date), { taken: arrayRemove(...freed) });
+};
+
 type OnError = (e: FirestoreError) => void;
 
 export const watchBookingsBetween = (
@@ -96,7 +118,7 @@ export const watchBookingsBetween = (
     onError,
   );
 
-/** 로그인 없이 볼 수 있는 일주일치 예약 현황. 규칙이 이 개수를 넘거나 오늘 이전을 묻는 조회를 막는다. */
+/** 로그인 없이 볼 수 있는 일주일치 예약 현황. 날짜마다 문서 하나이고, 규칙이 7개를 넘거나 오늘 이전을 묻는 조회를 막는다. */
 export const watchTakenInWeek = (
   from: string,
   to: string,
@@ -106,12 +128,12 @@ export const watchTakenInWeek = (
   const { today } = seoulClock(new Date());
   return listenQuery(
     query(
-      collection(db, "slots"),
+      collection(db, "publicDays"),
       where("date", ">=", from < today ? today : from),
       where("date", "<=", to),
-      limit(7 * SLOTS_PER_DAY),
+      limit(7),
     ),
-    (snap) => onData(bookingsFromSlots(parseDocs(takenSlotSchema, snap.docs))),
+    (snap) => onData(bookingsFromTaken(parseDocs(publicDaySchema, snap.docs))),
     onError,
   );
 };
@@ -215,6 +237,7 @@ export const createBooking = async (me: Me, nb: NewBooking): Promise<string> => 
       next[q] = s;
       tx.set(slotRef(nb.date, s), { bookingId: ref.id, uid: me.uid, date: nb.date, slot: s, q });
     }
+    tx.set(publicDayRef(nb.date), { date: nb.date, taken: arrayUnion(...slots) }, { merge: true });
     tx.set(claimRef(me.uid, nb.date), { uid: me.uid, date: nb.date, held: next });
     tx.set(detailsRef(ref.id), {
       uid: me.uid,
@@ -230,6 +253,7 @@ export const createBooking = async (me: Me, nb: NewBooking): Promise<string> => 
 /** 고른 칸만 취소한다. 남는 앞 구간은 원래 예약을 줄여 쓰고, 떨어진 뒤 구간은 새 예약으로 만든다. */
 export const cancelSlots = async (booking: Booking, picked: ReadonlySet<number>): Promise<void> => {
   const plan = planCancel(booking, picked);
+  if (plan.kind === "tooManyPieces") throw new TooManyPiecesError();
   const batch = writeBatch(db);
   for (const s of plan.removed) batch.delete(slotRef(booking.date, s));
   switch (plan.kind) {
@@ -242,18 +266,20 @@ export const cancelSlots = async (booking: Booking, picked: ReadonlySet<number>)
       const details = plan.split.length > 0 ? await readDetails(booking.id) : null;
       for (const part of plan.split) {
         if (details === null) throw new MissingDetailsError(booking.id);
+        // 규칙이 이름을 지금 로그인한 계정과 비교하므로, 예약한 뒤 이름이 바뀌었어도 통과하게 지금 이름을 쓴다.
+        const name = accountName(auth.currentUser?.displayName ?? null, details.email);
         const ref = doc(collection(db, "bookings"));
         batch.set(ref, {
           date: booking.date,
           start: part.start,
           end: part.end,
           uid: booking.uid,
-          maskedName: booking.maskedName,
+          maskedName: maskName(name),
           purpose: booking.purpose,
           createdAt: serverTimestamp(),
         });
         const { id: _old, ...copy } = details;
-        batch.set(detailsRef(ref.id), copy);
+        batch.set(detailsRef(ref.id), { ...copy, name });
         for (const s of range(part.start, part.end))
           batch.update(slotRef(booking.date, s), { bookingId: ref.id });
       }
@@ -265,39 +291,45 @@ export const cancelSlots = async (booking: Booking, picked: ReadonlySet<number>)
     }
   }
   await releaseClaims(batch, booking.uid, booking.date, plan.removed);
+  await releasePublic(batch, booking.date, plan.removed);
   await batch.commit();
 };
 
 export type ForceCancel = {
   readonly booking: Booking;
-  readonly details: BookingDetails | null;
   readonly reason: string;
   readonly by: string;
 };
 
-/** 강제 취소하고 취소 기록 ID를 돌려준다. 메일은 이 기록을 보고 Apps Script가 보낸다. */
+export type ForceCancelled = { readonly logId: string; readonly hasEmail: boolean };
+
+/** 강제 취소하고 취소 기록 ID(예약 ID와 같다)와 예약자 이메일이 있는지를 돌려준다. 메일은 이 기록을 보고 Apps Script가 보낸다. */
 export const forceCancel = async ({
   booking,
-  details,
   reason,
   by,
-}: ForceCancel): Promise<string> => {
+}: ForceCancel): Promise<ForceCancelled> => {
+  // 규칙이 기록의 이름·이메일을 예약자 정보와 비교하므로, 화면이 가진 값 대신 지금 값을 읽어 쓴다.
+  const contact = parseDoc(contactSchema, await getDoc(detailsRef(booking.id)));
+  const email = contact?.email ?? "";
   const batch = writeBatch(db);
-  const log = doc(collection(db, "cancelLogs"));
+  const log = doc(db, "cancelLogs", booking.id);
   batch.delete(bookingRef(booking.id));
-  if (details) batch.delete(detailsRef(booking.id));
+  // 형식이 어긋나 못 읽은 문서도 남아 있을 수 있고, 남기면 규칙이 거절하므로 항상 지운다.
+  batch.delete(detailsRef(booking.id));
   for (const s of range(booking.start, booking.end)) batch.delete(slotRef(booking.date, s));
   batch.set(log, {
     date: booking.date,
     start: booking.start,
     end: booking.end,
-    name: details?.name ?? booking.maskedName,
-    email: details?.email ?? "",
+    name: contact?.name ?? booking.maskedName,
+    email,
     by,
     reason,
     at: serverTimestamp(),
   });
   await releaseClaims(batch, booking.uid, booking.date, range(booking.start, booking.end));
+  await releasePublic(batch, booking.date, range(booking.start, booking.end));
   await batch.commit();
-  return log.id;
+  return { logId: log.id, hasEmail: email !== "" };
 };

@@ -15,6 +15,8 @@ import {
   DOW,
   dateLabel,
   durationLabel,
+  HORIZON_MESSAGE,
+  isBeyondHorizon,
   isPastSlot,
   rangeLabel,
   slotLabel,
@@ -166,20 +168,8 @@ export const WeekGrid = ({
   }
   days.forEach((date, ci) => {
     const col = ci + 2;
-    if (placeholder) {
-      for (let h = 0; h < 24; h++) {
-        cells.push(
-          <div
-            key={`${date}-sk${h}`}
-            className={placeholder === "loading" ? "sk-fill wg-sk" : "wg-sk off"}
-            style={at(`${h * 2 + 1} / span 2`, col)}
-            aria-hidden="true"
-          />,
-        );
-      }
-      return;
-    }
     const day = onDate(bookings, date);
+    const tooFar = isBeyondHorizon(clock.today, date);
     for (let x = 0; x < 48;) {
       const b = bookingAt(day, x);
       if (b) {
@@ -198,7 +188,17 @@ export const WeekGrid = ({
         continue;
       }
       const id = `${date}-${x}`;
-      if (sel && sel.date === date && x >= sel.start && x < sel.end) {
+      const closed = tooFar || isPastSlot(clock, date, x);
+      if (placeholder && !closed) {
+        cells.push(
+          <div
+            key={id}
+            className={`wg-sk ${placeholder === "loading" ? "sk-fill" : "off"} ${x % 2 ? "half" : ""}`}
+            style={at(x + 1, col)}
+            aria-hidden="true"
+          />,
+        );
+      } else if (!placeholder && sel && sel.date === date && x >= sel.start && x < sel.end) {
         const first = x === sel.start;
         cells.push(
           <button
@@ -213,9 +213,15 @@ export const WeekGrid = ({
             aria-label={`${slotLabel(x)} 선택됨`}
           />,
         );
-      } else if (isPastSlot(clock, date, x)) {
+      } else if (closed) {
         cells.push(
-          <div key={id} className="slot slot-past" style={at(x + 1, col)} aria-hidden="true" />,
+          <div
+            key={id}
+            className="slot slot-past"
+            style={at(x + 1, col)}
+            title={tooFar ? HORIZON_MESSAGE : undefined}
+            aria-hidden="true"
+          />,
         );
       } else {
         cells.push(
@@ -234,7 +240,7 @@ export const WeekGrid = ({
       }
       x++;
     }
-    if (sel && sel.date === date) {
+    if (!placeholder && sel && sel.date === date) {
       const n = sel.end - sel.start;
       cells.push(
         <div

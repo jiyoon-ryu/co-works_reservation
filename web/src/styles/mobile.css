@@ -2,6 +2,8 @@
 #app.m {
   --sb: 0px;
   --hb: 0px;
+  --strip: 86px;
+  /* OS별 색은 :root의 --bg로 정한다. 끝을 넘겨 당길 때 드러나는 페이지 배경도 같은 색이 된다. */
   --m-bg: var(--bg);
   --m-surface: var(--surface);
 }
@@ -83,10 +85,15 @@
   display: grid;
   place-items: center;
 }
+/* 하루 화면은 헤더, 주간 스트립, 안내가 따로 고정돼 있어 끝을 넘겨 당기면 어긋날 수 있다. 당겨지지 않게 한다. */
+html:has(.wstrip) {
+  overscroll-behavior-y: none;
+}
 .wstrip {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 4px;
+  height: var(--strip);
   padding: 4px 12px 10px;
   position: sticky;
   top: calc(env(safe-area-inset-top, 0px) + var(--nav));
@@ -140,9 +147,16 @@
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-  padding: 12px 16px 4px;
+  padding: 2px 16px 8px;
+  position: sticky;
+  top: calc(env(safe-area-inset-top, 0px) + var(--nav) + var(--strip));
+  z-index: 4;
+  background: var(--m-bg);
   font-size: 13px;
   color: var(--muted);
+}
+.daymeta > :last-child {
+  flex: none;
 }
 .dlist {
   display: grid;
@@ -155,7 +169,8 @@
 .dlist .wg-time {
   font-size: 12px;
   transform: translateY(-8px);
-  scroll-margin-top: 150px;
+  /* 헤더, 주간 스트립, 한 줄 안내(30px)까지 고정된 높이 */
+  scroll-margin-top: calc(env(safe-area-inset-top, 0px) + var(--nav) + var(--strip) + 30px);
 }
 .dlist .wg-time.half {
   font-size: 11px;
@@ -198,6 +213,12 @@
 .dslot.slot-free:active {
   background: var(--m-slot);
   border-radius: 10px;
+}
+/* 빈 칸이 선뿐이라, 지난 칸이 카드처럼 나뉘면 오히려 누를 수 있어 보인다. 한 면으로 이어 바탕에 묻는다. */
+.dslot.slot-past {
+  background: color-mix(in srgb, var(--h0) 50%, transparent);
+  margin-bottom: -2px;
+  border-radius: 0;
 }
 .dlist-more {
   margin: 8px 16px 0 72px;
@@ -326,6 +347,11 @@
   background: none;
   color: var(--muted);
   font-size: 15px;
+}
+/* 홈 첫 카드는 불러오는 중, 다음 예약, 빈 시간 추천이 같은 높이라야 아래 버튼과 달력이 밀리지 않는다. */
+#app.m .m-card:is(.sk-next, .next-card, .empty-card) {
+  min-height: 154px;
+  align-content: center;
 }
 .empty-card .chips {
   margin-top: 10px;
