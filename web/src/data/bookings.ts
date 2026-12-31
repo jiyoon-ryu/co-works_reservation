@@ -61,6 +61,12 @@ export class MissingDetailsError extends Error {
     super(`booking ${bookingId} has no details`);
   }
 }
+export class TooManyPiecesError extends Error {
+  override readonly name = "TooManyPiecesError";
+  constructor() {
+    super("cancel leaves too many pieces for one request");
+  }
+}
 
 const slotRef = (date: string, s: number) =>
   doc(db, "slots", `${date}_${String(s).padStart(2, "0")}`);
@@ -247,6 +253,7 @@ export const createBooking = async (me: Me, nb: NewBooking): Promise<string> => 
 /** 고른 칸만 취소한다. 남는 앞 구간은 원래 예약을 줄여 쓰고, 떨어진 뒤 구간은 새 예약으로 만든다. */
 export const cancelSlots = async (booking: Booking, picked: ReadonlySet<number>): Promise<void> => {
   const plan = planCancel(booking, picked);
+  if (plan.kind === "tooManyPieces") throw new TooManyPiecesError();
   const batch = writeBatch(db);
   for (const s of plan.removed) batch.delete(slotRef(booking.date, s));
   switch (plan.kind) {

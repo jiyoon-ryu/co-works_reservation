@@ -56,9 +56,11 @@ service cloud.firestore {
       let p = /databases/$(database)/documents/slots/$(slotId(date, s));
       return existsAfter(p) && getAfter(p).data.bookingId == id;
     }
+    // 줄일 때 쓴다. 빠지는 칸만 보면 된다. 남는 칸은 원래 이 예약을 가리키고, 예약이 덮는 동안에는 칸 규칙이 지우거나 넘기지 못하게 한다.
+    // 남는 칸까지 읽으면 6시간 예약에서 문서 하나당 접근 10회와 식 1000개 한도를 넘어, 30분만 취소해도 거절된다.
     function slotOk(id, o, n, k) {
       let s = o.start + k;
-      return o.end - o.start <= k || slotPointsAt(id, o.date, s) == (s >= n.start && s < n.end);
+      return s >= o.end || (s >= n.start && s < n.end) || !slotPointsAt(id, o.date, s);
     }
     // 만들기와 통째 취소는 검사를 줄인 전용 함수를 쓴다. slotsMatch로 12칸을 검사하면 평가당 식 1000개 한도를 넘는다.
     function covered(id, b, k) {
@@ -118,11 +120,13 @@ service cloud.firestore {
       return exists(p) && get(p).data.uid == request.auth.uid
         && slotTime(get(p).data.date, get(p).data.end) > request.time;
     }
+    // 만들 때와 줄일 때 모두 쓴다. 20.5 같은 소수를 받으면 칸 없이 시간만 차지하고 강제 취소도 안 되는 예약이 생긴다.
+    // 0~48 범위와 12칸 한도는 만들 때만 본다. 줄일 때는 원래 범위 안이어야 해서 저절로 지켜진다.
+    function intRange(b) { return b.start is int && b.end is int && b.start < b.end; }
     function validBooking(b) {
       return b.keys().hasOnly(['date', 'start', 'end', 'uid', 'maskedName', 'purpose', 'createdAt'])
         && b.date is string && b.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
-        && b.start is int && b.end is int && b.start >= 0 && b.end <= 48
-        && b.end - b.start >= 1 && b.end - b.start <= 12
+        && intRange(b) && b.start >= 0 && b.end <= 48 && b.end - b.start <= 12
         && b.uid == request.auth.uid
         && b.maskedName is string && b.maskedName.size() <= 20
         && b.purpose is string && b.purpose.size() >= 1 && b.purpose.size() <= 100
@@ -147,9 +151,9 @@ service cloud.firestore {
       // 본인은 예약을 줄이기만 할 수 있고, 빠지는 칸은 아직 시작하지 않은 시간이어야 한다.
       allow update: if kuUser() && resource.data.uid == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['start', 'end'])
+        && intRange(request.resource.data)
         && request.resource.data.start >= resource.data.start
         && request.resource.data.end <= resource.data.end
-        && request.resource.data.end > request.resource.data.start
         && (request.resource.data.start == resource.data.start
           || slotTime(resource.data.date, resource.data.start) > request.time)
         && (request.resource.data.end == resource.data.end
@@ -337,7 +341,9 @@ service cloud.firestore {
       allow read: if isStaff();
       allow write: if isStaff()
         && request.resource.data.keys().hasOnly(['done', 'updatedBy', 'updatedAt'])
+        // 단계 번호만 받는다. 다른 값이 섞이면 앱이 문서를 읽지 못해 모든 관리자의 체크 표시가 사라진다.
         && request.resource.data.done is list && request.resource.data.done.size() <= 20
+        && request.resource.data.done.hasOnly([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19])
         && request.resource.data.updatedBy == myEmail()
         && request.resource.data.updatedAt == request.time;
     }
