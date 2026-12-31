@@ -69,6 +69,9 @@ export const MobileGuestHome = () => {
       />
       <div className="m-body">
         <FreeSuggestions clock={clock} signedIn={false} />
+        <Link className="btn btn-primary btn-lg btn-block" to={`/day/${clock.today}`}>
+          오늘 시간 보기
+        </Link>
         <section className="m-card">
           <MonthCalendar
             big
@@ -79,9 +82,6 @@ export const MobileGuestHome = () => {
             onPick={(date) => void navigate(`/day/${date}`)}
           />
         </section>
-        <Link className="btn btn-primary btn-lg btn-block" to={`/day/${clock.today}`}>
-          오늘 시간 보기
-        </Link>
       </div>
     </MobileShell>
   );
