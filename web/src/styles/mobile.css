@@ -348,6 +348,11 @@ html:has(.wstrip) {
   color: var(--muted);
   font-size: 15px;
 }
+/* 홈 첫 카드는 불러오는 중, 다음 예약, 빈 시간 추천이 같은 높이라야 아래 버튼과 달력이 밀리지 않는다. */
+#app.m .m-card:is(.sk-next, .next-card, .empty-card) {
+  min-height: 154px;
+  align-content: center;
+}
 .empty-card .chips {
   margin-top: 10px;
 }
