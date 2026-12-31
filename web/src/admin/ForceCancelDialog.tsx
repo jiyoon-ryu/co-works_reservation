@@ -25,11 +25,15 @@ export const ForceCancelDialog = ({ booking, details, onClose }: Props) => {
   const run = async () => {
     setBusy(true);
     try {
-      const logId = await forceCancel({ booking, details, reason: reason.trim(), by: me.email });
+      const { logId, hasEmail } = await forceCancel({
+        booking,
+        reason: reason.trim(),
+        by: me.email,
+      });
       syncCalendar(booking.date);
       notifyForceCancelled(logId);
       toast(
-        mails
+        emailEnabled && hasEmail
           ? "강제 취소했어요. 예약자에게 메일을 보내요"
           : "강제 취소했어요. 예약자에게 직접 알려 주세요",
       );

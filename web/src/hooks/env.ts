@@ -33,3 +33,9 @@ export const inKakaoTalk = (): boolean => /KAKAOTALK/i.test(navigator.userAgent)
 /** 카카오톡 안에서 누르면 이 앱의 path를 기본 브라우저로 여는 주소. */
 export const outsideKakaoTalk = (path: string): string =>
   `kakaotalk://web/openExternal?url=${encodeURIComponent(new URL(path, window.location.origin).href)}`;
+
+/**
+ * 인스타그램에서 링크를 누르면 열리는 앱 안 브라우저. 여기서 시작한 로그인을 Safari에서 이어 가면
+ * Firebase가 탭에 저장해 둔 상태가 없어 "missing initial state" 오류로 끝난다.
+ */
+export const inInstagram = (): boolean => /Instagram/i.test(navigator.userAgent);

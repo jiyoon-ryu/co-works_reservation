@@ -1,11 +1,11 @@
-import { NavLink, Outlet } from "react-router";
-import { roleLabel, useSession, useSignedIn } from "../auth/session";
+import { Link, NavLink, Outlet } from "react-router";
+import { roleLabel, useSession } from "../auth/session";
 import { Avatar } from "../ui/Avatar";
 import { Icon } from "../ui/Icon";
 
 export const DesktopShell = () => {
-  const { me, role } = useSignedIn();
-  const { signOut } = useSession();
+  const { session, signOut } = useSession();
+  const user = session.kind === "signedIn" ? session : null;
   return (
     <div className="d-shell">
       <header className="topbar">
@@ -18,7 +18,7 @@ export const DesktopShell = () => {
           <NavLink to="/my">
             <Icon name="list" />내 예약
           </NavLink>
-          {role !== "user" && (
+          {user && user.role !== "user" && (
             <NavLink to="/admin">
               <Icon name="shield" />
               관리
@@ -26,20 +26,28 @@ export const DesktopShell = () => {
           )}
         </nav>
         <div className="spacer" />
-        <div className="user">
-          {role !== "user" && <span className={`role ${role}`}>{roleLabel(role)}</span>}
-          <Avatar name={me.name} photoURL={me.photoURL} />
-          {me.email}
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={() => void signOut()}
-            aria-label="로그아웃"
-            title="로그아웃"
-          >
-            <Icon name="out" />
-          </button>
-        </div>
+        {user ? (
+          <div className="user">
+            {user.role !== "user" && (
+              <span className={`role ${user.role}`}>{roleLabel(user.role)}</span>
+            )}
+            <Avatar name={user.me.name} photoURL={user.me.photoURL} />
+            {user.me.email}
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => void signOut()}
+              aria-label="로그아웃"
+              title="로그아웃"
+            >
+              <Icon name="out" />
+            </button>
+          </div>
+        ) : (
+          <Link className="btn btn-secondary btn-sm" to="/login">
+            로그인
+          </Link>
+        )}
       </header>
       <Outlet />
     </div>
