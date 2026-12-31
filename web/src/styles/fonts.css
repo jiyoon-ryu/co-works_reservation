@@ -2,7 +2,8 @@
    Inter에는 한글이 없어 한글은 Pretendard가 맡는다. Pretendard는 화면에 나온 글자가 든 조각만 받는다. */
 @import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 
-/* 영문과 숫자만 쓰므로 라틴 조각 하나만 둔다. index.html이 같은 파일을 미리 받는다. */
+/* 영문과 숫자만 쓰므로 라틴 조각 하나만 둔다.
+   index.html에서 미리 받게(preload) 하면 앱 코드와 대역폭을 나눠 써 첫 화면이 늦어진다. */
 @font-face {
   font-family: Inter;
   font-style: normal;
