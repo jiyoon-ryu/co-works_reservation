@@ -6,7 +6,8 @@ import { Icon } from "./Icon";
 type Props = {
   readonly month: string;
   readonly today: string;
-  readonly bookings: readonly Booking[];
+  /** null이면 날짜만 보여 준다. 로그인하지 않으면 한 달치 예약을 받을 수 없다. */
+  readonly bookings: readonly Booking[] | null;
   readonly onMonth: (delta: 1 | -1) => void;
   readonly onPick: (date: string) => void;
   readonly weekOf?: string;
@@ -76,17 +77,18 @@ export const MonthCalendar = ({
         ))}
         {Array.from({ length: days }, (_, i) => {
           const date = toKey(new Date(y, m, i + 1));
-          const slots = bookedSlots(bookings, date);
+          const slots = bookings && bookedSlots(bookings, date);
           const holiday = holidayName(date);
           const cls = [
             "day",
-            loading ? "sk-fill" : `c${heatLevel(slots)}`,
+            loading ? "sk-fill" : slots === null ? "" : `c${heatLevel(slots)}`,
             dayTone(date),
             date < today ? "past" : "",
             date === today ? "today" : "",
             ws && we && date >= ws && date <= we ? "in-week" : "",
           ].join(" ");
-          const usage = loading ? "" : `, 예약 ${slots ? durationLabel(slots) : "없음"}`;
+          const usage =
+            loading || slots === null ? "" : `, 예약 ${slots ? durationLabel(slots) : "없음"}`;
           const label = `${dateLabel(date)}${holiday ? ` ${holiday}` : ""}${date === today ? ", 오늘" : ""}${usage}`;
           return (
             <button
