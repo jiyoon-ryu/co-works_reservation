@@ -171,6 +171,8 @@
 }
 .week-head .legend {
   margin-left: auto;
+  /* 색 견본이 칸의 클래스를 그대로 써서, hover 색까지 따라오지 않게 한다. */
+  pointer-events: none;
 }
 .wg-cols,
 .wg {
@@ -331,11 +333,15 @@
   background: var(--h1);
 }
 .slot-past {
-  background: repeating-linear-gradient(135deg, var(--h0) 0 5px, transparent 5px 10px);
-  opacity: 0.7;
+  background: color-mix(in srgb, var(--h0) 25%, transparent);
 }
+/* 빗금의 다른 색은 바탕 쪽으로만 섞어, 라이트와 다크 모두 글자 대비가 단색일 때보다 낮아지지 않는다. */
 .slot-res {
-  background: var(--h2);
+  background: repeating-linear-gradient(
+    135deg,
+    var(--h2) 0 5px,
+    color-mix(in srgb, var(--h2) 70%, var(--surface)) 5px 10px
+  );
   color: var(--i2);
 }
 .slot-res:hover {
