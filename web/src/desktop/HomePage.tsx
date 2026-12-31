@@ -226,18 +226,18 @@ export const DesktopHome = () => {
           </button>
           <h1>{weekTitle(ws)}</h1>
           <div className="legend">
-            <i style={{ background: "var(--h0)" }} />빈 시간
+            <i className="slot-free" />빈 시간
             <span className="gap" />
-            <i style={{ background: "var(--h2)" }} />
+            <i className="slot-res" />
             예약됨
             <span className="gap" />
             {me && (
               <>
-                <i style={{ background: "var(--accent-wash-2)" }} />내 예약
+                <i className="slot-mine" />내 예약
                 <span className="gap" />
               </>
             )}
-            <i style={{ background: "var(--primary)" }} />
+            <i className="slot-sel" />
             선택
           </div>
         </div>

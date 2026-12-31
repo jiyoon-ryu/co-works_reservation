@@ -69,6 +69,9 @@ export const MobileGuestHome = () => {
       />
       <div className="m-body">
         <FreeSuggestions clock={clock} signedIn={false} />
+        <Link className="btn btn-primary btn-lg btn-block" to={`/day/${clock.today}`}>
+          오늘 시간 보기
+        </Link>
         <section className="m-card">
           <MonthCalendar
             big
@@ -79,9 +82,6 @@ export const MobileGuestHome = () => {
             onPick={(date) => void navigate(`/day/${date}`)}
           />
         </section>
-        <Link className="btn btn-primary btn-lg btn-block" to={`/day/${clock.today}`}>
-          오늘 시간 보기
-        </Link>
       </div>
     </MobileShell>
   );
@@ -129,6 +129,9 @@ export const MobileHome = () => {
             <FreeSuggestions clock={clock} signedIn />
           )}
         </section>
+        <Link className="btn btn-primary btn-lg btn-block" to={`/day/${clock.today}`}>
+          오늘 시간 보기
+        </Link>
         <section className="m-card">
           <MonthCalendar
             big
@@ -146,9 +149,6 @@ export const MobileHome = () => {
         {visible.kind === "error" && (
           <LoadError message="예약 현황을 불러오지 못했어요." retry={visible.retry} />
         )}
-        <Link className="btn btn-primary btn-lg btn-block" to={`/day/${clock.today}`}>
-          오늘 시간 보기
-        </Link>
       </div>
     </MobileShell>
   );

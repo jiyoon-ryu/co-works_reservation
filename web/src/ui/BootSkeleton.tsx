@@ -66,6 +66,7 @@ export const MobileBoot = () => (
     </header>
     <div className="m-body" aria-hidden="true">
       <NextSkeleton label={LABEL} />
+      <Bone h={54} r={999} />
       <section className="m-card">
         <Bone w={120} h={20} />
         <div className="sk-cal">
@@ -74,7 +75,6 @@ export const MobileBoot = () => (
           ))}
         </div>
       </section>
-      <Bone h={54} r={999} />
     </div>
   </div>
 );

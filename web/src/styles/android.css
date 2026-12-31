@@ -1,6 +1,8 @@
 /* ---------- mobile: Android 17 (Material 3 Expressive) ---------- */
+:root:has(#app.os-android) {
+  --bg: #f3f3f5;
+}
 #app.os-android {
-  --m-bg: #f3f3f5;
   --m-surface: #fff;
   --item: #fff;
   --cont: #ebebee;
@@ -22,8 +24,10 @@
   letter-spacing: 0;
 }
 @media (prefers-color-scheme: dark) {
+  :root:has(#app.os-android) {
+    --bg: #121214;
+  }
   #app.os-android {
-    --m-bg: #121214;
     --m-surface: #1d1d20;
     --item: #1d1d20;
     --cont: #232326;
