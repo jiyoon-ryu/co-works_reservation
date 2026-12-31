@@ -2,7 +2,10 @@ import { MAX_SLOTS, SLOTS_PER_DAY, slotLabel } from "./time";
 
 export type Selection = { readonly date: string; readonly start: number; readonly end: number };
 
-/** 카카오톡에서 기본 브라우저로 넘어온 주소의 "#28-31"에서 고른 칸 범위를 읽는다. */
+/** 고른 시간을 담은 하루 화면 주소. 로그인하거나 다른 브라우저로 넘어가도 rangeFromHash로 이어서 고른다. */
+export const selectionPath = (s: Selection): string => `/day/${s.date}#${s.start}-${s.end}`;
+
+/** selectionPath가 만든 주소의 "#28-31"에서 고른 칸 범위를 읽는다. */
 export const rangeFromHash = (
   hash: string,
 ): { readonly start: number; readonly end: number } | null => {

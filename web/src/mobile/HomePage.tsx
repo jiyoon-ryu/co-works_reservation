@@ -13,10 +13,16 @@ import { Bone, LoadError, NextSkeleton } from "../ui/Skeleton";
 import { MobileShell, RootTop } from "./chrome";
 
 /** 예약이 없을 때 사흘 안의 가장 빠른 빈 시간을 권한다. 누르면 그 시간이 잡힌 채로 하루 화면이 열린다. */
-const FreeSuggestions = ({ clock }: { readonly clock: Clock }) => {
+const FreeSuggestions = ({
+  clock,
+  signedIn,
+}: {
+  readonly clock: Clock;
+  readonly signedIn: boolean;
+}) => {
   const last = addDays(clock.today, 2);
   const days = [clock.today, addDays(clock.today, 1), last];
-  const soon = useBookingsBetween(clock.today, last);
+  const soon = useBookingsBetween(clock.today, last, signedIn);
   const starts = soon.kind === "ready" ? nextFreeStarts(soon.data, days, clock, 3) : [];
   return (
     <EmptyState
@@ -45,12 +51,48 @@ const FreeSuggestions = ({ clock }: { readonly clock: Clock }) => {
   );
 };
 
+/** 로그인하지 않은 사람의 홈. 날짜를 골라 빈 시간을 보고, 예약할 때 로그인한다. */
+export const MobileGuestHome = () => {
+  const clock = useClock();
+  const navigate = useNavigate();
+  const [month, setMonth] = useState(monthStart(clock.today));
+  return (
+    <MobileShell tabs>
+      <RootTop
+        brand
+        title="코웍스"
+        right={
+          <Link className="btn btn-secondary btn-sm" to="/login">
+            로그인
+          </Link>
+        }
+      />
+      <div className="m-body">
+        <FreeSuggestions clock={clock} signedIn={false} />
+        <section className="m-card">
+          <MonthCalendar
+            big
+            month={month}
+            today={clock.today}
+            bookings={null}
+            onMonth={(d) => setMonth(addMonths(month, d))}
+            onPick={(date) => void navigate(`/day/${date}`)}
+          />
+        </section>
+        <Link className="btn btn-primary btn-lg btn-block" to={`/day/${clock.today}`}>
+          오늘 시간 보기
+        </Link>
+      </div>
+    </MobileShell>
+  );
+};
+
 export const MobileHome = () => {
   const { me } = useSignedIn();
   const clock = useClock();
   const navigate = useNavigate();
   const [month, setMonth] = useState(monthStart(clock.today));
-  const visible = useVisibleBookings(month, clock.today);
+  const visible = useVisibleBookings(month, clock.today, true);
   const mine = useMyBookings(me.uid);
   const upcoming = dataOr(mine, [])
     .filter((b) => !isPastBooking(clock, b))
@@ -84,7 +126,7 @@ export const MobileHome = () => {
               )}
             </>
           ) : (
-            <FreeSuggestions clock={clock} />
+            <FreeSuggestions clock={clock} signedIn />
           )}
         </section>
         <section className="m-card">

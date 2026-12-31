@@ -1,10 +1,12 @@
 import { Link } from "react-router";
 import { type Booking, byTime, isPastBooking } from "../domain/day";
+import type { Selection } from "../domain/selection";
 import { type Clock, dateLabel, durationLabel, rangeLabel } from "../domain/time";
 import type { Loadable } from "../hooks/useWatch";
 import { emailEnabled } from "../lib/notify";
 import { Icon } from "../ui/Icon";
-import { BookingRow, NextBooking, Summary } from "../ui/parts";
+import { LoginPanel } from "../ui/LoginPanel";
+import { BookingRow, NextBooking, Stepper, Summary } from "../ui/parts";
 import { LoadError, RowsSkeleton } from "../ui/Skeleton";
 
 export type Done = {
@@ -49,6 +51,78 @@ export const DonePanel = ({
         계속 예약하기
       </button>
     </div>
+  </div>
+);
+
+/** 로그인하지 않은 사람이 시간을 골랐을 때. 로그인하면 같은 시간이 잡힌 예약 양식이 열린다. */
+export const LoginToBookPanel = ({
+  sel,
+  note,
+  canGrow,
+  onStep,
+  onClear,
+  onStart,
+}: {
+  readonly sel: Selection;
+  readonly note: string | null;
+  readonly canGrow: boolean;
+  readonly onStep: (delta: 1 | -1) => void;
+  readonly onClear: () => void;
+  readonly onStart: () => void;
+}) => (
+  <div className="stack">
+    <div>
+      <h2 className="p-title">
+        {dateLabel(sel.date)}
+        <br />
+        {rangeLabel(sel.start, sel.end)}
+      </h2>
+      <p className="p-sub">로그인하면 이 시간으로 예약할 수 있어요.</p>
+    </div>
+    <div className="field">
+      <span className="label">이용 시간</span>
+      <Stepper slots={sel.end - sel.start} canGrow={canGrow} onStep={onStep} />
+      {note && (
+        <p className="hint" role="status">
+          {note}
+        </p>
+      )}
+    </div>
+    <LoginPanel onStart={onStart} />
+    <button type="button" className="btn btn-ghost btn-block" onClick={onClear}>
+      선택 해제
+    </button>
+  </div>
+);
+
+export const GuestInfoPanel = ({
+  b,
+  onClose,
+}: {
+  readonly b: Booking;
+  readonly onClose: () => void;
+}) => (
+  <div className="stack">
+    <div>
+      <h2 className="p-title">예약된 시간</h2>
+      <p className="p-sub">예약한 사람과 목적은 로그인하면 볼 수 있어요.</p>
+    </div>
+    <Summary
+      rows={[
+        ["cal", dateLabel(b.date)],
+        ["clock", rangeLabel(b.start, b.end), durationLabel(b.end - b.start)],
+      ]}
+    />
+    <button type="button" className="btn btn-ghost btn-block" onClick={onClose}>
+      닫기
+    </button>
+  </div>
+);
+
+export const GuestIdlePanel = () => (
+  <div>
+    <h2 className="p-title">언제 예약할까요?</h2>
+    <p className="p-sub">빈 칸을 누르거나 드래그해 주세요. 예약할 때 로그인하면 돼요.</p>
   </div>
 );
 
