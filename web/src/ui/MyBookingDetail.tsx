@@ -64,15 +64,15 @@ export const MyBookingDetail = ({ booking, clock }: Props) => {
 
   return (
     <div className="stack">
-      <h2 className="p-title">{booking.purpose}</h2>
+      <h2 className="p-title">
+        {dateLabel(booking.date)}
+        <br />
+        {rangeLabel(booking.start, booking.end)}
+      </h2>
       <Summary
         rows={[
-          ["cal", dateLabel(booking.date)],
-          [
-            "clock",
-            rangeLabel(booking.start, booking.end),
-            durationLabel(booking.end - booking.start),
-          ],
+          ["clock", durationLabel(booking.end - booking.start)],
+          ["text", booking.purpose],
           ["user", me.name, studentId ?? undefined],
         ]}
       />

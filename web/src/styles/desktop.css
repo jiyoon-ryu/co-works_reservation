@@ -432,6 +432,7 @@
   align-items: center;
   gap: 10px;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 .sum-row .icon {
   color: var(--muted);
