@@ -49,13 +49,6 @@ service cloud.firestore {
     function withinHorizon(date) {
       return slotTime(date, 0) <= request.time + duration.value(90 * 24, 'h');
     }
-    // 90일 제한이 생기기 전에 잡은 먼 날짜의 예약도 가운데를 취소해 나눌 수 있어야 한다.
-    // 나뉜 구간의 첫 칸과 마지막 칸은 이 요청 전부터 본인 칸이므로, 그런 구간만 받으면 먼 날짜에 새 시간을 잡지는 못한다.
-    function mineBefore(date, s) {
-      let p = /databases/$(database)/documents/slots/$(slotId(date, s));
-      return exists(p) && get(p).data.uid == request.auth.uid;
-    }
-    function splitPiece(b) { return mineBefore(b.date, b.start) && mineBefore(b.date, b.end - 1); }
 
     // 예약 범위 [start, end)의 칸은 모두 이 예약을 가리켜야 하고, 범위에서 빠진 칸은 더 이상 가리키면 안 된다.
     // 규칙 언어에 반복문이 없어 최대 12칸(6시간)을 하나씩 펼쳐 검사한다.
@@ -183,10 +176,11 @@ service cloud.firestore {
     match /bookings/{id} {
       allow read: if kuUser();
       // 강제 취소된 ID를 다시 쓰면 기록을 새로 남길 수 없어 아무도 강제 취소하지 못하는 예약이 되므로 막는다.
+      // 90일 제한은 칸을 만드는 규칙이 본다. 예약은 칸이 모두 있어야 만들어지므로 먼 날짜에는 새 시간을 잡을 수 없고,
+      // 제한 전에 잡은 먼 날짜의 예약을 나눌 때는 이미 있는 본인 칸을 넘겨받기만 하므로 그대로 된다.
       allow create: if kuUser() && validBooking(request.resource.data)
         && !exists(/databases/$(database)/documents/cancelLogs/$(id))
         && slotTime(request.resource.data.date, request.resource.data.start) > request.time
-        && (withinHorizon(request.resource.data.date) || splitPiece(request.resource.data))
         && allCovered(id, request.resource.data)
         && existsAfter(/databases/$(database)/documents/bookingDetails/$(id));
       // 본인은 예약을 줄이기만 할 수 있고, 빠지는 칸은 아직 시작하지 않은 시간이어야 한다.
@@ -218,6 +212,8 @@ service cloud.firestore {
         && request.resource.data.slot is int
         && sid == slotId(request.resource.data.date, request.resource.data.slot)
         && bookingCovers(request.resource.data.bookingId, request.resource.data.date, request.resource.data.slot, request.auth.uid)
+        // 새 칸은 90일 안에만 만든다. 예약 규칙이 아니라 여기서 봐야 먼 날짜의 기존 예약을 나누는 것은 막지 않는다.
+        && withinHorizon(request.resource.data.date)
         && request.resource.data.q is int && request.resource.data.q >= 0 && request.resource.data.q < 12
         && getAfter(claimPath(request.auth.uid, request.resource.data.date)).data.held[request.resource.data.q]
           == request.resource.data.slot;
