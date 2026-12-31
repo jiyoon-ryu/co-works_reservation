@@ -61,7 +61,6 @@
   gap: 12px;
 }
 .sk-next {
-  min-height: 126px;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -82,15 +81,24 @@
   height: 49px;
 }
 
-/* 시간표와 타임라인 */
+/* 시간표와 타임라인. 빈 칸과 같은 모양 위로 빛만 지나가, 불러온 뒤에는 예약만 새로 나타난다. */
 .wg-sk {
   border-radius: 5px;
+  background-color: var(--h0);
+}
+.wg-sk.half {
+  background-color: color-mix(in srgb, var(--h0) 70%, var(--surface));
 }
 .dlist .wg-sk {
-  border-radius: 10px;
+  margin-bottom: -2px;
+  border-radius: 0;
+  background-color: color-mix(in srgb, var(--sk-base) 60%, transparent);
+  box-shadow: inset 0 1px 0 var(--line);
+}
+.dlist .wg-sk.half {
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--line) 45%, transparent);
 }
 .wg-sk.off {
-  background: var(--h0);
   opacity: 0.6;
 }
 
@@ -115,28 +123,7 @@
   margin: 8px 16px 0;
 }
 
-/* 로그인 확인 중 앱 뼈대 */
-.sk-nav {
-  display: flex;
-  gap: 8px;
-}
-.sk-board {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  padding: 0 16px 20px 12px;
-}
-.sk-board .sk {
-  flex: 1;
-}
-.sk-side {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.sk-cal {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 6px;
-  margin-top: 16px;
+/* 로그인 확인 중 화면의 프로필 자리 */
+.avatar.sk {
+  border-radius: 50%;
 }

@@ -5,14 +5,15 @@ import { LogsPage } from "./admin/LogsPage";
 import { ReservationsPage } from "./admin/ReservationsPage";
 import { RolesPage } from "./admin/RolesPage";
 import { useSession } from "./auth/session";
+import { DesktopBoot } from "./desktop/Boot";
 import { DesktopHome } from "./desktop/HomePage";
 import { DesktopMy } from "./desktop/MyPage";
 import { DesktopShell } from "./desktop/Shell";
 import { detectOs, inKakaoTalk, useClock, useLayout } from "./hooks/env";
+import { MobileBoot } from "./mobile/Boot";
 import { MobileDay } from "./mobile/DayPage";
 import { MobileGuestHome, MobileHome } from "./mobile/HomePage";
 import { MobileAdminNotice, MobileDone, MobileMy, MobileMyDetail } from "./mobile/pages";
-import { DesktopBoot, MobileBoot } from "./ui/BootSkeleton";
 import { ConnectionBanner } from "./ui/ConnectionBanner";
 import { LoginPage } from "./ui/LoginPage";
 
