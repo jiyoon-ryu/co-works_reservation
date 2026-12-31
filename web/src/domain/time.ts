@@ -88,23 +88,30 @@ export const groupedRanges = (slots: Iterable<number>): string => {
 /**
  * 학교 Google 계정의 이름은 "김민수[ 학부재학 / 컴퓨터학과 ]" 꼴이라 대괄호 앞의 이름만 쓴다.
  * 맨 앞에 보이지 않는 문자(U+200D 등)가 붙어 와서, 가릴 때 첫 글자로 세지 않게 지운다.
- * 보안 규칙이 이름을 40자까지만 받으므로 거기서 자른다.
+ * 40자에서 자른 자리가 공백이면 끝 단어가 빈 글자가 되므로 자른 뒤 다시 다듬는다.
+ * 보안 규칙의 tokenName이 똑같이 계산해 비교하므로 함께 바꾼다.
  */
 export const personName = (displayName: string): string =>
   displayName
     .replace(/\[.*$/s, "")
     .replace(/\p{Cf}/gu, "")
     .trim()
-    .slice(0, 40);
+    .slice(0, 40)
+    .trimEnd();
+
+/** 예약자 이름. Google 이름이 비어 있으면 이메일 앞부분을 쓴다. */
+export const accountName = (displayName: string | null, email: string): string =>
+  personName(displayName ?? "") || (email.toLowerCase().split("@")[0] ?? email);
 
 const graphemes = new Intl.Segmenter("ko", { granularity: "grapheme" });
-const maskWord = (word: string): string => `${word.slice(0, 1)}***`;
+const maskWord = (word: string): string => `${Array.from(word)[0] ?? ""}***`;
 // 규칙이 가린 이름을 20자까지만 받는다.
 const MAX_STARS = 10;
 
 /**
  * 한글 이름은 첫 글자와 끝 글자를(김*수), 영문 이름은 첫 단어와 끝 단어의 첫 글자를(K*** M***) 남긴다.
  * 영문은 길이가 제각각이라 별 수를 고정해, 규칙이 받는 20자를 넘지 않게 한다.
+ * 보안 규칙의 maskOk가 같은 방식으로 검사하므로 함께 바꾼다.
  */
 export const maskName = (name: string): string => {
   if (/^\p{Script=Latin}/u.test(name)) {

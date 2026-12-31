@@ -12,7 +12,7 @@ import {
 } from "firebase/auth";
 import { createContext, type ReactNode, use, useEffect, useRef, useState } from "react";
 import { watchIsAdmin, watchSuperEmail } from "../data/admins";
-import { personName } from "../domain/time";
+import { accountName } from "../domain/time";
 import { auth, usingEmulators } from "../lib/firebase";
 
 export type Role = "user" | "admin" | "super";
@@ -49,7 +49,7 @@ const toMe = (u: User): Me => {
   return {
     uid: u.uid,
     email,
-    name: personName(u.displayName ?? "") || (email.split("@")[0] ?? email),
+    name: accountName(u.displayName, email),
     photoURL: u.photoURL,
   };
 };

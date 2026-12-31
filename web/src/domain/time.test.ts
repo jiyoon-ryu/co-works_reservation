@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  accountName,
   durationLabel,
   groupedRanges,
   isBeyondHorizon,
@@ -67,5 +68,22 @@ describe("표시 문구", () => {
         "김민수",
       ].map(personName),
     ).toEqual(["김민수", "KIM MINSU", "김민수"]);
+  });
+
+  test("40자에서 잘린 이름 끝에 공백을 남기지 않는다", () => {
+    const name = personName("Christopher Alexander Maximilian Thomas Smith");
+    expect(name).toBe("Christopher Alexander Maximilian Thomas");
+    expect(maskName(name)).toBe("C*** T***");
+  });
+
+  test("Google 이름이 없거나 소속만 있으면 이메일 앞부분을 이름으로 쓴다", () => {
+    expect(
+      [null, "", "\u200D[ 학부재학 / 컴퓨터학과 ]"].map((n) => accountName(n, "Minsu@korea.ac.kr")),
+    ).toEqual(["minsu", "minsu", "minsu"]);
+    expect(accountName("김민수", "minsu@korea.ac.kr")).toBe("김민수");
+  });
+
+  test("이모지로 시작하는 단어도 글자를 쪼개지 않고 가린다", () => {
+    expect(maskName("Kim 😀")).toBe("K*** 😀***");
   });
 });

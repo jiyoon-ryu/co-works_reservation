@@ -18,9 +18,9 @@ import {
 } from "firebase/firestore";
 import { planCancel } from "../domain/cancelPlan";
 import { bookingsFromTaken, isPastBooking } from "../domain/day";
-import { MAX_SLOTS, maskName, seoulClock } from "../domain/time";
+import { accountName, MAX_SLOTS, maskName, seoulClock } from "../domain/time";
 import { listenDoc, listenQuery } from "./listen";
-import { db } from "../lib/firebase";
+import { auth, db } from "../lib/firebase";
 import {
   type Booking,
   type BookingDetails,
@@ -266,18 +266,20 @@ export const cancelSlots = async (booking: Booking, picked: ReadonlySet<number>)
       const details = plan.split.length > 0 ? await readDetails(booking.id) : null;
       for (const part of plan.split) {
         if (details === null) throw new MissingDetailsError(booking.id);
+        // 규칙이 이름을 지금 로그인한 계정과 비교하므로, 예약한 뒤 이름이 바뀌었어도 통과하게 지금 이름을 쓴다.
+        const name = accountName(auth.currentUser?.displayName ?? null, details.email);
         const ref = doc(collection(db, "bookings"));
         batch.set(ref, {
           date: booking.date,
           start: part.start,
           end: part.end,
           uid: booking.uid,
-          maskedName: booking.maskedName,
+          maskedName: maskName(name),
           purpose: booking.purpose,
           createdAt: serverTimestamp(),
         });
         const { id: _old, ...copy } = details;
-        batch.set(detailsRef(ref.id), copy);
+        batch.set(detailsRef(ref.id), { ...copy, name });
         for (const s of range(part.start, part.end))
           batch.update(slotRef(booking.date, s), { bookingId: ref.id });
       }
