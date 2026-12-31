@@ -628,7 +628,14 @@ describe("공개 요약", () => {
 
   test("칸이 아닌 값, 겹친 칸, 다른 필드, 빈 문서는 쓸 수 없다", async () => {
     const db = ku("minsu");
-    for (const taken of [["20"], [20, 21, 22, 23, 48], [20, 21, 22, 23, 23], "20", null])
+    for (const taken of [
+      ["20"],
+      [20, 20.5, 21, 22, 23],
+      [20, 21, 22, 23, 48],
+      [20, 21, 22, 23, 23],
+      "20",
+      null,
+    ])
       await assertFails(ref(db).update({ taken }));
     await assertFails(ref(db).update({ uid: "minsu" }));
     await assertFails(ref(db, kstDate(2)).set({ date: kstDate(2), taken: [] }));
@@ -832,7 +839,7 @@ describe("취소", () => {
   });
 
   test("6시간 예약에서 두 번째 칸만 취소해 뒤 10칸을 새 예약으로 옮길 수 있다", async () => {
-    // 한 칸을 취소할 때 옮길 칸이 가장 많은 경우다. 에뮬레이터는 요청당 문서 접근 20회 한도를 막지 않아 그 한도는 여기서 확인되지 않는다.
+    // 한 칸을 취소할 때 옮길 칸이 가장 많은 경우다. 에뮬레이터는 같은 요청에서 쓰는 문서를 문서 접근 한도에 세지 않는 것으로 보여, 운영의 20회 한도는 여기서 확인되지 않는다.
     const whole = { date: kstDate(2), start: 20, end: 32 };
     await book(ku("minsu"), "minsu", "long", whole);
     await assertSucceeds(
@@ -900,6 +907,108 @@ describe("취소", () => {
 
   test("예약을 줄이면서 빠진 칸을 남겨 두면 거부된다", async () => {
     await assertFails(ku("minsu").doc("bookings/b1").update({ start: 20, end: 24 }));
+  });
+
+  test.each([
+    ["마지막 30분", 20, 31],
+    ["처음 30분", 21, 32],
+    ["양쪽 30분", 21, 31],
+    ["뒤 3시간", 20, 26],
+    ["30분만 남기고 앞뒤", 25, 26],
+  ])("6시간 예약에서 %s 취소할 수 있다", async (_label, start, end) => {
+    const db = ku("jiho");
+    const whole = { date: kstDate(2), start: 20, end: 32 };
+    await book(db, "jiho", "long", whole);
+    const gone = slotsOf(whole).filter((s) => s < start || s >= end);
+    const batch = db.batch();
+    batch.update(db.doc("bookings/long"), { start, end });
+    for (const s of gone) batch.delete(db.doc(`slots/${slotKey(whole.date, s)}`));
+    batch.update(db.doc(claimKey("jiho", whole.date)), {
+      held: slotsOf(whole).map((s) => (gone.includes(s) ? -1 : s)),
+    });
+    await releasePublic(batch, db, whole.date, gone);
+    await assertSucceeds(batch.commit());
+  });
+
+  test("예약을 줄이면서 아직 덮는 칸을 지울 수 없다", async () => {
+    const db = ku("minsu");
+    const batch = db.batch();
+    batch.update(db.doc("bookings/b1"), { end: 26 });
+    for (const s of [22, 26, 27]) batch.delete(db.doc(`slots/${slotKey(TOMORROW, s)}`));
+    batch.update(db.doc(claimKey("minsu", TOMORROW)), {
+      held: heldList([20, 21, -1, 23, 24, 25]),
+    });
+    await releasePublic(batch, db, TOMORROW, [22, 26, 27]);
+    await assertFails(batch.commit());
+  });
+
+  test("시작이나 끝을 소수로 바꿔 칸 없는 예약을 남길 수 없다", async () => {
+    const db = ku("jiho");
+    await book(db, "jiho", "g1", tomorrow(30, 31));
+    // 칸과 하루 한도 자리는 비우고 예약은 30.5~31로 남기려 한다. 되풀이하면 같은 시간에 끝없이 쌓을 수 있다.
+    const batch = db.batch();
+    batch.update(db.doc("bookings/g1"), { start: 30.5 });
+    batch.delete(db.doc(`slots/${slotKey(TOMORROW, 30)}`));
+    batch.update(db.doc(claimKey("jiho", TOMORROW)), { held: heldList([]) });
+    await releasePublic(batch, db, TOMORROW, [30]);
+    await assertFails(batch.commit());
+  });
+
+  test.each([
+    ["소수 시작", { start: 20.5 }],
+    ["소수 끝", { end: 27.5 }],
+    ["문자열 시작", { start: "20" }],
+    ["문자열 끝", { end: "28" }],
+    ["빈 값", { end: null }],
+  ])("예약을 줄일 때 시작과 끝은 정수여야 한다: %s", async (_label, change) => {
+    await assertFails(ku("minsu").doc("bookings/b1").update(change));
+  });
+
+  test("값이 같아도 정수가 아닌 시작 칸으로 바꾸거나 만들 수 없다", async () => {
+    const db = ku("jiho");
+    const midnight = tomorrow(0, 2);
+    await assertSucceeds(book(db, "jiho", "m1", midnight));
+    // SDK는 -0을 정수가 아니라 실수로 보낸다.
+    await assertFails(db.doc("bookings/m1").update({ start: -0 }));
+    await assertSucceeds(cancelWhole(db, "m1", midnight, "jiho", { logId: null }));
+    const doc = { ...bookingDoc(midnight, "jiho"), start: -0 };
+    const batch = db.batch();
+    batch.set(db.doc("bookings/m2"), doc);
+    batch.set(db.doc("bookingDetails/m2"), detailsDoc("jiho"));
+    for (const [q, s] of [0, 1].entries())
+      batch.set(db.doc(`slots/${slotKey(TOMORROW, s)}`), {
+        bookingId: "m2",
+        uid: "jiho",
+        date: TOMORROW,
+        slot: s,
+        q,
+      });
+    batch.update(db.doc(claimKey("jiho", TOMORROW)), { held: heldList([0, 1]) });
+    await assertFails(batch.commit());
+  });
+
+  test("6시간 예약을 세 구간으로 나눌 수 있다", async () => {
+    // 길이와 상관없이 앱이 언제나 허용하는 조각 수다(domain/cancelPlan.ts).
+    const db = ku("jiho");
+    const date = kstDate(2);
+    await book(db, "jiho", "long", { date, start: 20, end: 32 });
+    const batch = db.batch();
+    batch.update(db.doc("bookings/long"), { end: 21 });
+    for (const s of [21, 23]) batch.delete(db.doc(`slots/${slotKey(date, s)}`));
+    for (const [id, start, end] of [
+      ["p1", 22, 23],
+      ["p2", 24, 32],
+    ] as const) {
+      batch.set(db.doc(`bookings/${id}`), bookingDoc({ date, start, end }, "jiho"));
+      batch.set(db.doc(`bookingDetails/${id}`), detailsDoc("jiho"));
+      for (const s of slotsOf({ date, start, end }))
+        batch.update(db.doc(`slots/${slotKey(date, s)}`), { bookingId: id });
+    }
+    batch.update(db.doc(claimKey("jiho", date)), {
+      held: [20, -1, 22, -1, ...slotsOf({ date, start: 24, end: 32 })],
+    });
+    await releasePublic(batch, db, date, [21, 23]);
+    await assertSucceeds(batch.commit());
   });
 
   test("관리자는 남의 예약을 강제 취소하고 기록을 남길 수 있다", async () => {
@@ -1257,5 +1366,25 @@ describe("권한", () => {
       await ctx.firestore().doc("cancelLogs/l1").set({ reason: "x" });
     });
     await assertFails(ku("helper", ADMIN).doc("cancelLogs/l1").update({ reason: "y" }));
+  });
+});
+
+describe("인수인계 체크", () => {
+  const save = (db: Db, done: unknown, by = ADMIN) =>
+    db.doc("meta/handover").set({ done, updatedBy: by, updatedAt: now() });
+
+  test("관리자는 단계 번호를 저장하고, 학생은 저장할 수 없다", async () => {
+    await assertSucceeds(save(ku("helper", ADMIN), []));
+    await assertSucceeds(save(ku("helper", ADMIN), [0, 3, 7]));
+    await assertFails(save(ku("minsu"), [0], "minsu@korea.ac.kr"));
+  });
+
+  test.each([
+    ["문자열", ["x"]],
+    ["소수", [0.5]],
+    ["없는 단계", [20]],
+    ["객체", [{ a: 1 }]],
+  ])("단계 번호가 아닌 값은 저장할 수 없다: %s", async (_label, done) => {
+    await assertFails(save(ku("helper", ADMIN), done));
   });
 });

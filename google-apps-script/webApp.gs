@@ -9,13 +9,14 @@
 // - FIREBASE_API_KEY: 웹 앱의 Firebase apiKey (web/src/lib/firebase.ts, 공개 값)
 // - FIREBASE_PROJECT_ID: co-works-reservation-system
 // - CALENDAR_ID: (선택) 일정을 넣을 캘린더 ID. 비우면 캘린더 동기화를 건너뜁니다.
+// - LEGACY_MIGRATED_FROM: (선택) 기존 예약을 옮긴 날(YYYY-MM-DD). 이날부터의 옛 자동 일정만 지웁니다. 비우면 지우지 않습니다.
 
 const KU_EMAIL = /^[a-z0-9._%+-]+@korea[.]ac[.]kr$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const RANGES = /^\d{2}:\d{2}–\d{2}:\d{2}(, \d{2}:\d{2}–\d{2}:\d{2})*$/;
 const STUDENT_ID = /^\d{10}$/;
 
-// 한 사람이 10분 동안 보낼 수 있는 요청 수. Gmail 하루 발송 한도를 지키기 위한 장치입니다.
+// 한 사람이 10분 동안 보낼 수 있는 메일 요청 수. 캘린더 동기화는 SYNC_LIMIT로 따로 셉니다. Gmail 하루 발송 한도를 지키기 위한 장치입니다.
 const RATE_LIMIT = 30;
 const RATE_WINDOW_SECONDS = 600;
 // 한 사람이 예약·본인 취소로 받는 메일 수. 마지막 메일 뒤 6시간(캐시 최대 보관 시간)이 지나면 다시 셉니다.
@@ -23,6 +24,13 @@ const MAIL_LIMIT = 20;
 const MAIL_WINDOW_SECONDS = 6 * 60 * 60;
 // 관리자 한 사람이 보낼 수 있는 강제 취소 메일 수. 행사 때 며칠치를 한꺼번에 취소할 만큼은 두고, 세는 방식은 위와 같습니다.
 const FORCE_MAIL_LIMIT = 30;
+// 한 사람이 10분 동안 할 수 있는 캘린더 동기화 수. 동기화는 끝날 때까지 잠금을 쥐어 다른 사람의 메일까지 기다리게 합니다.
+// 메일 요청과 함께 세면 강제 취소 15건 만에 RATE_LIMIT가 차서 메일이 빠지므로 따로 셉니다.
+const SYNC_LIMIT = 15;
+// 오늘부터 며칠 뒤까지 예약할 수 있는지. firestore.rules의 withinHorizon, web/src/domain/time.ts의 HORIZON_DAYS와 함께 바꿉니다.
+const HORIZON_DAYS = 90;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const KOREA_OFFSET_MS = 9 * 60 * 60 * 1000;
 // 메일에 넣는 이름과 취소 사유의 최대 글자 수
 const NAME_MAX = 40;
 const REASON_MAX = 200;
@@ -33,7 +41,7 @@ const FRESH_MS = 10 * 60 * 1000;
 
 const TAG = "coworksBookingId";
 const TITLE_PREFIX = "[코웍스]";
-// 이전 스크립트가 만든 일정의 제목 앞부분. 그날을 맞출 때 새 일정으로 바꿔 끼웁니다.
+// 이전 스크립트가 만든 일정의 제목 앞부분. LEGACY_MIGRATED_FROM부터의 날짜를 맞출 때 새 일정으로 바꿔 끼웁니다.
 // 전환 전에 캘린더에서 기존 일정 제목을 보고 다르면 고쳐 주세요.
 const LEGACY_TITLE_PREFIXES = ["[CO-WORKS]"];
 
@@ -42,7 +50,11 @@ function doPost(e) {
     const data = JSON.parse(e.postData.contents);
     const user = verifyUser(data.idToken);
     if (!user) return jsonResponse({ ok: false, message: "Unauthorized" });
-    if (!withinRateLimit(user.uid)) return jsonResponse({ ok: false, message: "Too many requests" });
+    if (data.type === "calendar_sync") {
+      if (!withinSyncLimit(user.uid)) return jsonResponse({ ok: false, message: "Too many syncs" });
+    } else if (!withinRateLimit(user.uid)) {
+      return jsonResponse({ ok: false, message: "Too many requests" });
+    }
 
     const ctx = { token: data.idToken, user: user };
     switch (data.type) {
@@ -58,7 +70,9 @@ function doPost(e) {
         return jsonResponse({ ok: false, message: "Unknown type: " + data.type });
     }
   } catch (error) {
-    return jsonResponse({ ok: false, message: String(error) });
+    // 속성 이름이나 Firestore 상태 코드가 밖으로 나가지 않게, 자세한 내용은 Apps Script의 "실행" 기록에만 남깁니다.
+    console.error(error && error.stack ? error.stack : String(error));
+    return jsonResponse({ ok: false, message: "요청을 처리하지 못했습니다." });
   }
 }
 
@@ -122,6 +136,10 @@ function withinMailLimit(uid) {
 
 function withinForceMailLimit(uid) {
   return countUp("forcemail:" + uid, FORCE_MAIL_LIMIT, MAIL_WINDOW_SECONDS);
+}
+
+function withinSyncLimit(uid) {
+  return countUp("sync:" + uid, SYNC_LIMIT, RATE_WINDOW_SECONDS);
 }
 
 // 동시에 온 요청이 같은 값을 읽고 한도를 넘지 않도록 잠그고 셉니다.
@@ -225,7 +243,7 @@ function isValidLog(log) {
 
 // 본인 예약의 확정 메일. 받는 사람과 내용은 Firestore의 예약자 정보에서 가져옵니다.
 function sendBookingConfirmed(ctx, data) {
-  if (typeof data.bookingId !== "string" || data.bookingId === "") throw new Error("bookingId가 필요합니다.");
+  if (typeof data.bookingId !== "string" || data.bookingId === "") return { ok: false, message: "bookingId가 필요합니다." };
   const booking = readDoc(ctx.token, "bookings/" + data.bookingId);
   const details = readDoc(ctx.token, "bookingDetails/" + data.bookingId);
   if (!booking || !details || booking.uid !== ctx.user.uid || details.uid !== ctx.user.uid) {
@@ -253,7 +271,7 @@ function sendBookingConfirmed(ctx, data) {
 function sendBookingCancelled(ctx, data) {
   if (!DATE.test(data.date) || typeof data.ranges !== "string"
     || data.ranges.length > 200 || !RANGES.test(data.ranges)) {
-    throw new Error("date와 ranges 형식이 올바르지 않습니다.");
+    return { ok: false, message: "date와 ranges 형식이 올바르지 않습니다." };
   }
   if (!withinMailLimit(ctx.user.uid)) return { ok: false, message: "Too many mails" };
   const studentId = STUDENT_ID.test(data.studentId) ? data.studentId : "";
@@ -270,7 +288,7 @@ function sendBookingCancelled(ctx, data) {
 
 // 관리자 강제 취소 메일. 관리자만 읽을 수 있는 취소 기록에서 받는 사람과 사유를 가져옵니다.
 function sendForceCancelled(ctx, data) {
-  if (typeof data.logId !== "string" || data.logId === "") throw new Error("logId가 필요합니다.");
+  if (typeof data.logId !== "string" || data.logId === "") return { ok: false, message: "logId가 필요합니다." };
   const log = readDoc(ctx.token, "cancelLogs/" + data.logId);
   if (!log || log.by !== ctx.user.email) return { ok: false, message: "본인이 남긴 취소 기록이 아닙니다." };
   if (!isFresh(log.at)) return { ok: false, message: "방금 남긴 취소 기록이 아닙니다." };
@@ -296,19 +314,47 @@ function sendForceCancelled(ctx, data) {
 
 // ---------- 캘린더 ----------
 
+// 2026-02-31처럼 형식만 맞고 없는 날짜는 거절합니다.
+function isRealDate(date) {
+  if (typeof date !== "string" || !DATE.test(date)) return false;
+  const d = new Date(date + "T00:00:00Z");
+  return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === date;
+}
+
+function koreaDate(ms) {
+  return new Date(ms + KOREA_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+// 학생이 앱에서 예약을 바꿀 수 있는 날짜는 오늘부터 HORIZON_DAYS일 뒤까지입니다.
+// 관리자는 지난 예약이나 더 먼 날짜로 옮겨진 기존 예약도 강제 취소하므로 날짜를 가리지 않습니다.
+function maySync(ctx, date) {
+  const now = Date.now();
+  if (date >= koreaDate(now) && date <= koreaDate(now + HORIZON_DAYS * DAY_MS)) return true;
+  // 본인의 admins 문서는 누구나 읽을 수 있고, 관리자가 아니면 문서가 없습니다.
+  return readDoc(ctx.token, "admins/" + encodeURIComponent(ctx.user.email)) !== null;
+}
+
+// 옮기지 않은 날의 옛 일정을 지우면 되살릴 예약이 없습니다. 이관은 실행한 날부터의 예약만 옮기므로 그 날짜부터만 지웁니다.
+function replacesLegacy(date) {
+  const from = PropertiesService.getScriptProperties().getProperty("LEGACY_MIGRATED_FROM");
+  return isRealDate(from) && date >= from;
+}
+
 // 그날 예약을 Firestore에서 직접 읽어 캘린더와 통째로 맞춥니다. 실명은 쓰지 않고 가린 이름만 씁니다.
 function syncCalendar(ctx, data) {
   const calendarId = PropertiesService.getScriptProperties().getProperty("CALENDAR_ID");
   if (!calendarId) return { ok: true, skipped: "no calendar" };
-  if (!DATE.test(data.date)) throw new Error("date 형식이 올바르지 않습니다.");
+  if (!isRealDate(data.date)) return { ok: false, message: "date 형식이 올바르지 않습니다." };
+  if (!maySync(ctx, data.date)) return { ok: false, message: "동기화할 수 없는 날짜입니다." };
   const calendar = CalendarApp.getCalendarById(calendarId);
   if (!calendar) return { ok: false, message: "CALENDAR_ID 캘린더를 찾을 수 없습니다." };
 
   // 예약은 잠근 뒤에 읽습니다. 먼저 읽으면 늦게 잠근 요청이 옛 목록으로 방금 추가된 일정을 지울 수 있습니다.
   const lock = LockService.getScriptLock();
-  lock.waitLock(30000);
+  if (!lock.tryLock(30000)) return { ok: false, message: "Busy" };
   try {
-    const result = syncDay(calendar, buildDay(data.date, queryBookingsOn(ctx.token, data.date)));
+    const day = buildDay(data.date, queryBookingsOn(ctx.token, data.date));
+    const result = syncDay(calendar, day, replacesLegacy(data.date));
     result.ok = true;
     return result;
   } finally {
@@ -316,14 +362,20 @@ function syncCalendar(ctx, data) {
   }
 }
 
-// 잘못된 문서가 섞여 있으면 캘린더를 건드리기 전에 통째로 거절합니다.
+// 잘못된 문서 하나 때문에 그날 동기화가 통째로 멈추지 않도록 건너뜁니다. 시간을 알 수 없으므로 이미 있는 일정은 그대로 둡니다.
 function buildDay(date, bookings) {
   const dayStart = new Date(date + "T00:00:00+09:00");
-  const reservations = bookings.map(function (b) {
+  const skipped = [];
+  const valid = bookings.filter(function (b) {
     if (b.date !== date || !Number.isInteger(b.start) || !Number.isInteger(b.end)
       || b.start < 0 || b.end > 48 || b.end <= b.start) {
-      throw new Error("예약 형식이 올바르지 않습니다: " + b.id);
+      console.error("예약 형식이 올바르지 않아 건너뜁니다: " + b.id);
+      skipped.push(b.id);
+      return false;
     }
+    return true;
+  });
+  const reservations = valid.map(function (b) {
     const name = String(b.maskedName || "").slice(0, 50);
     const purpose = String(b.purpose || "").slice(0, 200);
     return {
@@ -340,18 +392,18 @@ function buildDay(date, bookings) {
       ].join("\n")
     };
   });
-  return { start: dayStart, end: new Date(dayStart.getTime() + 24 * 60 * 60 * 1000), reservations: reservations };
+  return { start: dayStart, end: new Date(dayStart.getTime() + DAY_MS), reservations: reservations, skipped: skipped };
 }
 
 // 그날 이 스크립트가 관리하는 일정만 예약 목록과 똑같이 맞춥니다. 직접 넣은 일정은 그대로 둡니다.
-function syncDay(calendar, day) {
+function syncDay(calendar, day, replaceLegacy) {
   const kept = {};
   let deleted = 0;
   calendar.getEvents(day.start, day.end).forEach(function (event) {
     const t = event.getStartTime().getTime();
     if (t < day.start.getTime() || t >= day.end.getTime()) return;
     const id = event.getTag(TAG);
-    const legacy = !id && LEGACY_TITLE_PREFIXES.some(function (p) {
+    const legacy = !id && replaceLegacy && LEGACY_TITLE_PREFIXES.some(function (p) {
       return event.getTitle().indexOf(p) === 0;
     });
     if (!id && !legacy) return;
@@ -390,6 +442,7 @@ function syncDay(calendar, day) {
     if (changed) updated++;
   });
 
+  day.skipped.forEach(function (id) { delete kept[id]; });
   Object.keys(kept).forEach(function (id) {
     kept[id].deleteEvent();
     deleted++;
