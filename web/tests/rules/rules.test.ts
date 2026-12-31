@@ -485,6 +485,45 @@ describe("예약 만들기", () => {
       book(db, "minsu", "theirs", { ...far, start: 30, end: 32 }, { prior: [20, 21] }),
     );
   });
+
+  test("먼 날짜의 예약에서 취소한 가운데 칸을 두 조각을 합쳐 다시 잡을 수 없다", async () => {
+    const far = { date: kstDate(120), start: 20, end: 24 };
+    await env.withSecurityRulesDisabled((ctx) => book(ctx.firestore(), "minsu", "far", far));
+    const db = ku("minsu");
+    await assertSucceeds(splitAfterFirst(db, "minsu", "far", far, [20, -1, 22, 23]));
+    const merge = db.batch();
+    for (const id of ["far", "far-tail"]) {
+      merge.delete(db.doc(`bookings/${id}`));
+      merge.delete(db.doc(`bookingDetails/${id}`));
+    }
+    merge.set(db.doc("bookings/again"), bookingDoc(far, "minsu"));
+    merge.set(db.doc("bookingDetails/again"), detailsDoc("minsu"));
+    for (const s of [20, 22, 23]) {
+      merge.update(db.doc(`slots/${slotKey(far.date, s)}`), { bookingId: "again" });
+    }
+    merge.set(db.doc(`slots/${slotKey(far.date, 21)}`), {
+      bookingId: "again",
+      uid: "minsu",
+      date: far.date,
+      slot: 21,
+      q: 1,
+    });
+    merge.update(db.doc(claimKey("minsu", far.date)), { held: heldList([20, 21, 22, 23]) });
+    merge.set(
+      db.doc(`publicDays/${far.date}`),
+      { date: far.date, taken: arrayUnion(21) },
+      { merge: true },
+    );
+    await assertFails(merge.commit());
+  });
+
+  test("먼 날짜의 6시간 예약도 가운데를 취소해 나눌 수 있다", async () => {
+    const far = { date: kstDate(120), start: 20, end: 32 };
+    await env.withSecurityRulesDisabled((ctx) => book(ctx.firestore(), "minsu", "far", far));
+    await assertSucceeds(
+      splitAfterFirst(ku("minsu"), "minsu", "far", far, [20, -1, ...slotsOf(far).slice(2)]),
+    );
+  });
 });
 
 describe("예약자 이름", () => {
